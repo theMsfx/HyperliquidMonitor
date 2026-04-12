@@ -2,9 +2,13 @@ import { useState, useEffect } from 'react'
 import { MarketProvider, useMarket } from './context/MarketContext'
 import { PriceProvider } from './context/PriceContext'
 import ChartGrid from './components/chartGrid/ChartGrid'
+import StatsBar from './components/statsBar/StatsBar'
+import MarketTable from './components/marketTable/MarketTable'
 import wsManager from './api/websocket'
 import { DEFAULT_SYMBOLS, FALLBACK_SYMBOL } from './constants/defaultSymbols'
 import { DEFAULT_INTERVAL } from './constants/intervals'
+
+/* ── Styles ─────────────────────────────────────────────────────────── */
 
 const styles = {
   app: {
@@ -49,13 +53,21 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
   },
-  main: {
-    flex: 1,
+  // Below header: stats bar + main content
+  body: {
     display: 'flex',
     flexDirection: 'column',
+    flex: 1,
+    minHeight: 0,
+  },
+  // Charts + market table side by side
+  content: {
+    display: 'flex',
+    flex: 1,
+    gap: '6px',
     padding: '6px',
     minHeight: 0,
-    gap: '6px',
+    overflow: 'hidden',
   },
 }
 
@@ -64,6 +76,8 @@ const STATUS_COLORS = {
   connecting:   '#f59e0b',
   disconnected: '#ef5350',
 }
+
+/* ── Sub-components ─────────────────────────────────────────────────── */
 
 function WsStatus() {
   const [status, setStatus] = useState(wsManager.status)
@@ -76,40 +90,50 @@ function WsStatus() {
   )
 }
 
-function buildInitialPanels(coinList) {
-  const known = new Set(coinList.map(c => c.name))
+function buildInitialPanels() {
   return DEFAULT_SYMBOLS.map(sym => ({
-    symbol:   known.size === 0 || known.has(sym.id) ? sym.id : FALLBACK_SYMBOL.id,
+    symbol:   sym.id,
     interval: DEFAULT_INTERVAL,
   }))
 }
 
+/* ── Main dashboard (needs MarketContext) ───────────────────────────── */
+
 function Dashboard() {
   const { coinList } = useMarket()
-  const [panels, setPanels] = useState(() => buildInitialPanels([]))
+  const [panels, setPanels] = useState(buildInitialPanels)
 
-  // Once coinList loads, validate default symbols and substitute fallbacks
+  // Validate default symbols against live coin list; replace unknowns with fallback
   useEffect(() => {
     if (coinList.length === 0) return
-    setPanels(prev => {
-      const known = new Set(coinList.map(c => c.name))
-      return prev.map(p => ({
+    const known = new Set(coinList.map(c => c.name))
+    setPanels(prev =>
+      prev.map(p => ({
         ...p,
         symbol: known.has(p.symbol) ? p.symbol : FALLBACK_SYMBOL.id,
       }))
-    })
+    )
   }, [coinList])
 
   function handlePanelChange(idx, changes) {
-    setPanels(prev => prev.map((p, i) => i === idx ? { ...p, ...changes } : p))
+    setPanels(prev => prev.map((p, i) => (i === idx ? { ...p, ...changes } : p)))
   }
 
   return (
-    <div style={styles.main}>
-      <ChartGrid panels={panels} onPanelChange={handlePanelChange} />
+    <div style={styles.body}>
+      {/* Stats bar — one card per displayed symbol */}
+      <StatsBar panels={panels} />
+
+      {/* Charts + Market table */}
+      <div style={styles.content}>
+        <ChartGrid panels={panels} onPanelChange={handlePanelChange} />
+        <MarketTable />
+      </div>
     </div>
   )
 }
+
+/* ── Root ───────────────────────────────────────────────────────────── */
 
 export default function App() {
   return (
@@ -119,7 +143,9 @@ export default function App() {
           <header style={styles.header}>
             <div style={styles.logo}>
               <span style={styles.logoAccent}>◈</span>
-              <span>Hyperliquid<span style={styles.logoAccent}>Monitor</span></span>
+              <span>
+                Hyperliquid<span style={styles.logoAccent}>Monitor</span>
+              </span>
             </div>
             <WsStatus />
           </header>

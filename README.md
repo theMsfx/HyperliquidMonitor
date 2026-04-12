@@ -1,6 +1,6 @@
 # HyperliquidMonitor
 
-A real-time trading dashboard for monitoring Hyperliquid perpetuals — featuring 4 independently configurable candlestick charts with live price updates and a searchable symbol selector.
+A real-time trading dashboard for monitoring Hyperliquid perpetuals — featuring 4 independently configurable candlestick charts, a live stats bar, and a sortable market overview table.
 
 ---
 
@@ -38,7 +38,9 @@ npm run preview    # preview the production build locally
 
 ---
 
-## Features — Phase 1 (MVP)
+## Features
+
+### Phase 1 — Charts (MVP)
 
 | Feature | Description |
 |---|---|
@@ -51,6 +53,35 @@ npm run preview    # preview the production build locally
 | **WS status indicator** | Green / yellow / red dot in header shows connection health |
 | **Auto-reconnect** | WebSocket reconnects automatically with exponential backoff |
 | **Dark theme** | Trader-optimized dark UI |
+
+### Phase 2 — Market Overview
+
+| Feature | Description |
+|---|---|
+| **Stats bar** | Live price, 24h Δ%, volume, funding rate and OI for each of the 4 displayed symbols — updates automatically when you change a chart's symbol |
+| **Market table** | All Hyperliquid perps in one scrollable, sortable table |
+| **Sort by any column** | Symbol, Price, 24h Δ%, Volume, Funding, OI (USD) — click header to sort, click again to reverse |
+| **Funding badges** | Color-coded funding rate: gray (normal) → amber (≥ 0.05%) → red/green (≥ 0.10% extreme) |
+
+---
+
+## Layout
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  ◈ HyperliquidMonitor                          ● connected  │  ← Header
+├─────────────────────────────────────────────────────────────┤
+│  [BTC card] [WTI Oil card] [SPX card] [XYZ100 card]         │  ← Stats bar
+├──────────────────────────────────────┬──────────────────────┤
+│                                      │  Market Overview      │
+│   Chart 1 (BTC)  │  Chart 2 (WTI)   │  Symbol │ Price │ … │
+│                  │                  │  ────────────────────  │
+│──────────────────┼──────────────────│  BTC    │ 84,234│ … │
+│                  │                  │  ETH    │  3,210│ … │
+│   Chart 3 (SPX)  │  Chart 4 (XYZ)  │  …                    │
+│                  │                  │                        │
+└──────────────────┴──────────────────┴────────────────────────┘
+```
 
 ---
 
@@ -72,35 +103,40 @@ If a default symbol is not available on Hyperliquid, it automatically falls back
 ```
 src/
 ├── api/
-│   ├── hyperliquid.js       # REST client (fetchMeta, fetchCandles, fetchMarketData)
-│   └── websocket.js         # Singleton WebSocket manager
+│   ├── hyperliquid.js              # REST client
+│   └── websocket.js                # Singleton WebSocket manager
 ├── components/
 │   ├── chart/
-│   │   └── CandleChart.jsx  # lightweight-charts imperative wrapper
+│   │   └── CandleChart.jsx         # lightweight-charts imperative wrapper
 │   ├── chartGrid/
-│   │   ├── ChartGrid.jsx    # 2×2 grid container
-│   │   └── ChartPanel.jsx   # Single chart panel with controls
-│   └── controls/
-│       ├── SymbolSelector.jsx
-│       └── TimeframeSelector.jsx
+│   │   ├── ChartGrid.jsx           # 2×2 grid
+│   │   └── ChartPanel.jsx          # Chart panel with controls + live header
+│   ├── controls/
+│   │   ├── SymbolSelector.jsx      # Searchable symbol dropdown
+│   │   └── TimeframeSelector.jsx   # TF button group
+│   ├── marketTable/
+│   │   ├── MarketTable.jsx         # Sortable market overview table
+│   │   ├── MarketTableRow.jsx      # Single row
+│   │   └── FundingBadge.jsx        # Color-coded funding rate badge
+│   └── statsBar/
+│       └── StatsBar.jsx            # 4 stat cards for displayed symbols
 ├── constants/
 │   ├── defaultSymbols.js
 │   └── intervals.js
 ├── context/
-│   ├── MarketContext.jsx    # Market data + coin list (30s poll)
-│   └── PriceContext.jsx     # Live mid-prices via WebSocket
+│   ├── MarketContext.jsx           # Market data + coin list (30s poll)
+│   └── PriceContext.jsx            # Live mid-prices via WebSocket
 ├── hooks/
-│   └── useCandleData.js     # REST + WS candle data per panel
+│   └── useCandleData.js            # REST + WS candle data per panel
 └── utils/
-    ├── candleAdapter.js     # Hyperliquid OHLC → lightweight-charts format
-    └── formatters.js        # Price, %, volume, funding formatters
+    ├── candleAdapter.js            # Hyperliquid OHLC → lightweight-charts
+    └── formatters.js               # Price, %, volume, funding formatters
 ```
 
 ---
 
 ## Roadmap
 
-- **Phase 2** — Sortable market overview table, stats bar, funding rate badges
 - **Phase 3** — localStorage persistence, volume sub-charts, loading skeletons, keyboard shortcuts
 - **Phase 4** — Top movers widget, price alerts, OI overlay, correlation matrix, layout modes
 

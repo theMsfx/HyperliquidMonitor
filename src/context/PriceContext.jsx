@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import wsManager from '../api/websocket'
 
-const PriceContext = createContext(null)
+export const PriceContext = createContext(null)
 
 /**
  * Provides live mid-prices for all Hyperliquid perps via the allMids WS channel.
