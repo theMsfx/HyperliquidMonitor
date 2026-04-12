@@ -7,6 +7,8 @@ import MarketTable from './components/marketTable/MarketTable'
 import wsManager from './api/websocket'
 import { DEFAULT_SYMBOLS, FALLBACK_SYMBOL } from './constants/defaultSymbols'
 import { DEFAULT_INTERVAL } from './constants/intervals'
+import { useLocalStorage } from './hooks/useLocalStorage'
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 
 /* ── Styles ─────────────────────────────────────────────────────────── */
 
@@ -37,8 +39,16 @@ const styles = {
     letterSpacing: '0.04em',
     color: '#e8e8ed',
   },
-  logoAccent: {
-    color: '#26a69a',
+  logoAccent: { color: '#26a69a' },
+  headerRight: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '16px',
+  },
+  shortcutHint: {
+    fontSize: '10px',
+    color: '#5a5a6e',
+    letterSpacing: '0.03em',
   },
   statusDot: {
     width: '7px',
@@ -53,14 +63,12 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
   },
-  // Below header: stats bar + main content
   body: {
     display: 'flex',
     flexDirection: 'column',
     flex: 1,
     minHeight: 0,
   },
-  // Charts + market table side by side
   content: {
     display: 'flex',
     flex: 1,
@@ -77,7 +85,7 @@ const STATUS_COLORS = {
   disconnected: '#ef5350',
 }
 
-/* ── Sub-components ─────────────────────────────────────────────────── */
+/* ── WS status indicator ────────────────────────────────────────────── */
 
 function WsStatus() {
   const [status, setStatus] = useState(wsManager.status)
@@ -90,43 +98,72 @@ function WsStatus() {
   )
 }
 
-function buildInitialPanels() {
+/* ── Panel state helpers ────────────────────────────────────────────── */
+
+function defaultPanels() {
   return DEFAULT_SYMBOLS.map(sym => ({
     symbol:   sym.id,
     interval: DEFAULT_INTERVAL,
   }))
 }
 
-/* ── Main dashboard (needs MarketContext) ───────────────────────────── */
+/** Ensure a panels array has exactly 4 valid-looking entries. */
+function sanitizePanels(panels) {
+  if (!Array.isArray(panels) || panels.length !== 4) return defaultPanels()
+  return panels.map(p => ({
+    symbol:   typeof p?.symbol === 'string'   ? p.symbol   : DEFAULT_SYMBOLS[0].id,
+    interval: typeof p?.interval === 'string' ? p.interval : DEFAULT_INTERVAL,
+  }))
+}
+
+/* ── Main dashboard ─────────────────────────────────────────────────── */
 
 function Dashboard() {
   const { coinList } = useMarket()
-  const [panels, setPanels] = useState(buildInitialPanels)
 
-  // Validate default symbols against live coin list; replace unknowns with fallback
+  // Persisted panel config (symbol + interval per chart)
+  const [panels, setPanels] = useLocalStorage(
+    'hl-monitor-panels',
+    defaultPanels(),
+  )
+
+  // Which panel has keyboard focus (null = none)
+  const [focusedPanel, setFocusedPanel] = useState(null)
+
+  // Validate symbols against live coin list; substitute unknowns with fallback
   useEffect(() => {
     if (coinList.length === 0) return
     const known = new Set(coinList.map(c => c.name))
     setPanels(prev =>
-      prev.map(p => ({
+      sanitizePanels(prev).map(p => ({
         ...p,
         symbol: known.has(p.symbol) ? p.symbol : FALLBACK_SYMBOL.id,
       }))
     )
-  }, [coinList])
+  }, [coinList]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function handlePanelChange(idx, changes) {
     setPanels(prev => prev.map((p, i) => (i === idx ? { ...p, ...changes } : p)))
   }
 
+  // Keyboard shortcuts: 1-4 focus, ←→ change TF, Esc unfocus
+  useKeyboardShortcuts({
+    focusedPanel,
+    setFocusedPanel,
+    panels,
+    onPanelChange: handlePanelChange,
+  })
+
   return (
     <div style={styles.body}>
-      {/* Stats bar — one card per displayed symbol */}
       <StatsBar panels={panels} />
-
-      {/* Charts + Market table */}
       <div style={styles.content}>
-        <ChartGrid panels={panels} onPanelChange={handlePanelChange} />
+        <ChartGrid
+          panels={panels}
+          focusedPanel={focusedPanel}
+          onPanelChange={handlePanelChange}
+          onFocus={setFocusedPanel}
+        />
         <MarketTable />
       </div>
     </div>
@@ -147,7 +184,12 @@ export default function App() {
                 Hyperliquid<span style={styles.logoAccent}>Monitor</span>
               </span>
             </div>
-            <WsStatus />
+            <div style={styles.headerRight}>
+              <span style={styles.shortcutHint}>
+                1–4 focus · ←→ timeframe · Esc unfocus
+              </span>
+              <WsStatus />
+            </div>
           </header>
           <Dashboard />
         </div>

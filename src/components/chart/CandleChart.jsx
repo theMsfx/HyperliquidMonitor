@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createChart, CrosshairMode } from 'lightweight-charts'
+import { toOhlc, toVolume } from '../../utils/candleAdapter'
 
 const CHART_OPTIONS = {
   layout: {
@@ -28,26 +29,37 @@ const CHART_OPTIONS = {
 }
 
 const CANDLE_SERIES_OPTIONS = {
-  upColor:          '#26a69a',
-  downColor:        '#ef5350',
-  borderUpColor:    '#26a69a',
-  borderDownColor:  '#ef5350',
-  wickUpColor:      '#26a69a',
-  wickDownColor:    '#ef5350',
+  upColor:         '#26a69a',
+  downColor:       '#ef5350',
+  borderUpColor:   '#26a69a',
+  borderDownColor: '#ef5350',
+  wickUpColor:     '#26a69a',
+  wickDownColor:   '#ef5350',
+}
+
+const VOLUME_SERIES_OPTIONS = {
+  priceFormat:   { type: 'volume' },
+  priceScaleId:  'volume',
+}
+
+const VOLUME_SCALE_OPTIONS = {
+  scaleMargins: { top: 0.82, bottom: 0 },
+  visible: false,
 }
 
 /**
- * Imperative lightweight-charts wrapper.
+ * Imperative lightweight-charts wrapper with candlestick + volume histogram.
  * - Chart is created once on mount.
- * - When `candles` prop changes, calls series.setData().
- * - Live WS updates go through the registerUpdateCallback pattern (no React re-render).
+ * - candles change → series.setData() (no chart recreation).
+ * - Live WS ticks → registerUpdateCallback (zero React re-renders).
  */
 export default function CandleChart({ candles, registerUpdateCallback }) {
   const containerRef = useRef(null)
-  const chartRef = useRef(null)
-  const seriesRef = useRef(null)
+  const chartRef     = useRef(null)
+  const candleRef    = useRef(null)  // candlestick series
+  const volumeRef    = useRef(null)  // volume histogram series
 
-  // Create chart once on mount
+  // ── Create chart once on mount ──────────────────────────────────────
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -58,9 +70,14 @@ export default function CandleChart({ candles, registerUpdateCallback }) {
       height: container.clientHeight,
     })
 
-    const series = chart.addCandlestickSeries(CANDLE_SERIES_OPTIONS)
-    chartRef.current = chart
-    seriesRef.current = series
+    const candleSeries = chart.addCandlestickSeries(CANDLE_SERIES_OPTIONS)
+
+    const volumeSeries = chart.addHistogramSeries(VOLUME_SERIES_OPTIONS)
+    chart.priceScale('volume').applyOptions(VOLUME_SCALE_OPTIONS)
+
+    chartRef.current  = chart
+    candleRef.current = candleSeries
+    volumeRef.current = volumeSeries
 
     // Responsive resize
     const ro = new ResizeObserver((entries) => {
@@ -72,23 +89,26 @@ export default function CandleChart({ candles, registerUpdateCallback }) {
     return () => {
       ro.disconnect()
       chart.remove()
-      chartRef.current = null
-      seriesRef.current = null
+      chartRef.current  = null
+      candleRef.current = null
+      volumeRef.current = null
     }
   }, []) // intentionally empty — chart created once
 
-  // Register the imperative update callback for live WS ticks
+  // ── Register imperative update callback for WS live ticks ───────────
   useEffect(() => {
     if (!registerUpdateCallback) return
     registerUpdateCallback((candle) => {
-      seriesRef.current?.update(candle)
+      candleRef.current?.update(toOhlc(candle))
+      volumeRef.current?.update(toVolume(candle))
     })
   }, [registerUpdateCallback])
 
-  // When candle data changes (symbol or interval change), replace all data
+  // ── Reload all data when symbol/interval changes ─────────────────────
   useEffect(() => {
-    if (!seriesRef.current || !candles?.length) return
-    seriesRef.current.setData(candles)
+    if (!candleRef.current || !candles?.length) return
+    candleRef.current.setData(candles.map(toOhlc))
+    volumeRef.current?.setData(candles.map(toVolume))
     chartRef.current?.timeScale().fitContent()
   }, [candles])
 
