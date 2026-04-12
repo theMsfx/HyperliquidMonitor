@@ -3,7 +3,8 @@ import { MarketProvider, useMarket } from './context/MarketContext'
 import { PriceProvider } from './context/PriceContext'
 import ChartGrid from './components/chartGrid/ChartGrid'
 import StatsBar from './components/statsBar/StatsBar'
-import MarketTable from './components/marketTable/MarketTable'
+import RightPanel from './components/rightPanel/RightPanel'
+import LayoutToggle from './components/layout/LayoutToggle'
 import wsManager from './api/websocket'
 import { DEFAULT_SYMBOLS, FALLBACK_SYMBOL } from './constants/defaultSymbols'
 import { DEFAULT_INTERVAL } from './constants/intervals'
@@ -24,31 +25,40 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '0 16px',
-    height: '40px',
+    padding: '0 12px',
+    height: '42px',
     borderBottom: '1px solid #2e2e38',
     flexShrink: 0,
     background: '#141417',
+    gap: '12px',
   },
   logo: {
     display: 'flex',
     alignItems: 'center',
-    gap: '8px',
+    gap: '7px',
     fontWeight: 700,
     fontSize: '14px',
     letterSpacing: '0.04em',
     color: '#e8e8ed',
+    flexShrink: 0,
   },
   logoAccent: { color: '#26a69a' },
+  headerCenter: {
+    flex: 1,
+    display: 'flex',
+    justifyContent: 'center',
+  },
   headerRight: {
     display: 'flex',
     alignItems: 'center',
     gap: '16px',
+    flexShrink: 0,
   },
   shortcutHint: {
     fontSize: '10px',
     color: '#5a5a6e',
     letterSpacing: '0.03em',
+    whiteSpace: 'nowrap',
   },
   statusDot: {
     width: '7px',
@@ -62,6 +72,7 @@ const styles = {
     color: '#5a5a6e',
     display: 'flex',
     alignItems: 'center',
+    whiteSpace: 'nowrap',
   },
   body: {
     display: 'flex',
@@ -85,7 +96,7 @@ const STATUS_COLORS = {
   disconnected: '#ef5350',
 }
 
-/* ── WS status indicator ────────────────────────────────────────────── */
+/* ── WS status ──────────────────────────────────────────────────────── */
 
 function WsStatus() {
   const [status, setStatus] = useState(wsManager.status)
@@ -98,39 +109,30 @@ function WsStatus() {
   )
 }
 
-/* ── Panel state helpers ────────────────────────────────────────────── */
+/* ── Panel helpers ──────────────────────────────────────────────────── */
 
 function defaultPanels() {
-  return DEFAULT_SYMBOLS.map(sym => ({
-    symbol:   sym.id,
-    interval: DEFAULT_INTERVAL,
-  }))
+  return DEFAULT_SYMBOLS.map(sym => ({ symbol: sym.id, interval: DEFAULT_INTERVAL }))
 }
 
-/** Ensure a panels array has exactly 4 valid-looking entries. */
 function sanitizePanels(panels) {
   if (!Array.isArray(panels) || panels.length !== 4) return defaultPanels()
   return panels.map(p => ({
-    symbol:   typeof p?.symbol === 'string'   ? p.symbol   : DEFAULT_SYMBOLS[0].id,
+    symbol:   typeof p?.symbol   === 'string' ? p.symbol   : DEFAULT_SYMBOLS[0].id,
     interval: typeof p?.interval === 'string' ? p.interval : DEFAULT_INTERVAL,
   }))
 }
 
-/* ── Main dashboard ─────────────────────────────────────────────────── */
+/* ── Dashboard ──────────────────────────────────────────────────────── */
 
 function Dashboard() {
   const { coinList } = useMarket()
 
-  // Persisted panel config (symbol + interval per chart)
-  const [panels, setPanels] = useLocalStorage(
-    'hl-monitor-panels',
-    defaultPanels(),
-  )
-
-  // Which panel has keyboard focus (null = none)
+  const [panels,       setPanels]       = useLocalStorage('hl-monitor-panels',  defaultPanels())
+  const [layout,       setLayout]       = useLocalStorage('hl-monitor-layout',  '2x2')
   const [focusedPanel, setFocusedPanel] = useState(null)
 
-  // Validate symbols against live coin list; substitute unknowns with fallback
+  // Validate symbols once coin list loads
   useEffect(() => {
     if (coinList.length === 0) return
     const known = new Set(coinList.map(c => c.name))
@@ -146,7 +148,6 @@ function Dashboard() {
     setPanels(prev => prev.map((p, i) => (i === idx ? { ...p, ...changes } : p)))
   }
 
-  // Keyboard shortcuts: 1-4 focus, ←→ change TF, Esc unfocus
   useKeyboardShortcuts({
     focusedPanel,
     setFocusedPanel,
@@ -160,11 +161,12 @@ function Dashboard() {
       <div style={styles.content}>
         <ChartGrid
           panels={panels}
+          layout={layout}
           focusedPanel={focusedPanel}
           onPanelChange={handlePanelChange}
           onFocus={setFocusedPanel}
         />
-        <MarketTable />
+        <RightPanel panels={panels} />
       </div>
     </div>
   )
@@ -172,25 +174,36 @@ function Dashboard() {
 
 /* ── Root ───────────────────────────────────────────────────────────── */
 
+function HeaderWithLayout() {
+  // Layout toggle lives here so it can share persisted state with Dashboard
+  // We use a separate localStorage read just for the button group display
+  const [layout, setLayout] = useLocalStorage('hl-monitor-layout', '2x2')
+
+  return (
+    <header style={styles.header}>
+      <div style={styles.logo}>
+        <span style={styles.logoAccent}>◈</span>
+        <span>Hyperliquid<span style={styles.logoAccent}>Monitor</span></span>
+      </div>
+
+      <div style={styles.headerCenter}>
+        <LayoutToggle layout={layout} onChange={setLayout} />
+      </div>
+
+      <div style={styles.headerRight}>
+        <span style={styles.shortcutHint}>1–4 focus · ←→ TF · Esc</span>
+        <WsStatus />
+      </div>
+    </header>
+  )
+}
+
 export default function App() {
   return (
     <MarketProvider>
       <PriceProvider>
         <div style={styles.app}>
-          <header style={styles.header}>
-            <div style={styles.logo}>
-              <span style={styles.logoAccent}>◈</span>
-              <span>
-                Hyperliquid<span style={styles.logoAccent}>Monitor</span>
-              </span>
-            </div>
-            <div style={styles.headerRight}>
-              <span style={styles.shortcutHint}>
-                1–4 focus · ←→ timeframe · Esc unfocus
-              </span>
-              <WsStatus />
-            </div>
-          </header>
+          <HeaderWithLayout />
           <Dashboard />
         </div>
       </PriceProvider>

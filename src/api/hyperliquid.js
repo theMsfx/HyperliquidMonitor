@@ -28,3 +28,14 @@ export const fetchCandles = (coin, interval, startTime, endTime) =>
     type: 'candleSnapshot',
     req: { coin, interval, startTime, endTime },
   })
+
+/**
+ * Returns historical funding rate records for a coin.
+ * Each record: { coin, fundingRate, premium, time }
+ * time is in ms. fundingRate is a decimal (e.g. 0.0001 = 0.01% per 8h).
+ */
+export const fetchFundingHistory = (coin, startTime, endTime) =>
+  post({
+    type: 'fundingHistory',
+    req: { coin, startTime, endTime },
+  })

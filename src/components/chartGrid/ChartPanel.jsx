@@ -5,7 +5,8 @@ import CandleChart from '../chart/CandleChart'
 import ChartSkeleton from '../chart/ChartSkeleton'
 import SymbolSelector from '../controls/SymbolSelector'
 import TimeframeSelector from '../controls/TimeframeSelector'
-import { formatPrice, formatPct } from '../../utils/formatters'
+import AlertBell from '../alerts/AlertBell'
+import { formatPrice, formatPct, formatVolume } from '../../utils/formatters'
 
 const styles = {
   panel: {
@@ -15,18 +16,18 @@ const styles = {
     border: '1px solid #2e2e38',
     borderRadius: '6px',
     overflow: 'hidden',
-    minHeight: 0,
+    height: '100%',
     transition: 'border-color 0.15s',
   },
   panelFocused: {
     border: '1px solid #26a69a',
-    boxShadow: '0 0 0 1px rgba(38,166,154,0.2)',
+    boxShadow: '0 0 0 1px rgba(38,166,154,0.15)',
   },
   header: {
     display: 'flex',
     alignItems: 'center',
-    gap: '8px',
-    padding: '6px 10px',
+    gap: '6px',
+    padding: '5px 8px',
     borderBottom: '1px solid #2e2e38',
     flexShrink: 0,
     flexWrap: 'wrap',
@@ -48,19 +49,38 @@ const styles = {
   priceBlock: {
     display: 'flex',
     alignItems: 'baseline',
-    gap: '6px',
+    gap: '5px',
     flex: 1,
+    minWidth: 0,
   },
   price: {
     fontFamily: 'var(--font-mono)',
-    fontSize: '14px',
+    fontSize: '13px',
     fontWeight: 600,
     color: '#e8e8ed',
+    whiteSpace: 'nowrap',
   },
   change: {
-    fontSize: '12px',
+    fontSize: '11px',
     fontWeight: 500,
+    whiteSpace: 'nowrap',
   },
+  statRow: {
+    display: 'flex',
+    gap: '8px',
+    padding: '3px 8px',
+    borderBottom: '1px solid #1c1c21',
+    flexShrink: 0,
+    flexWrap: 'wrap',
+  },
+  stat: {
+    display: 'flex',
+    gap: '3px',
+    alignItems: 'center',
+    fontSize: '10px',
+  },
+  statLabel: { color: '#5a5a6e', letterSpacing: '0.04em', textTransform: 'uppercase' },
+  statValue: { color: '#8e8ea0', fontFamily: 'var(--font-mono)' },
   chartArea: {
     flex: 1,
     minHeight: 0,
@@ -73,30 +93,17 @@ const styles = {
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    color: '#5a5a6e',
-    fontSize: '12px',
     gap: '6px',
     background: '#141417',
     zIndex: 2,
   },
-  errorIcon: {
-    fontSize: '20px',
-    opacity: 0.4,
-  },
-  errorText: {
-    color: '#ef5350',
-    fontSize: '12px',
-    fontWeight: 600,
-  },
-  errorSub: {
-    color: '#5a5a6e',
-    fontSize: '11px',
-  },
+  errorIcon:  { fontSize: '20px', opacity: 0.4 },
+  errorText:  { color: '#ef5350', fontSize: '12px', fontWeight: 600 },
+  errorSub:   { color: '#5a5a6e', fontSize: '11px' },
 }
 
 function displayLabel(id) {
-  if (!id) return ''
-  return id.split(':').pop()
+  return id?.split(':').pop() ?? ''
 }
 
 export default function ChartPanel({
@@ -112,11 +119,16 @@ export default function ChartPanel({
   const livePrice = useLivePrice(symbol)
   const { candles, isLoading, error, registerUpdateCallback } = useCandleData(symbol, interval)
 
-  const mkt         = marketData[symbol]
+  const mkt          = marketData[symbol]
   const currentPrice = livePrice != null ? parseFloat(livePrice) : mkt?.markPx
   const prevDayPx    = mkt?.prevDayPx ?? 0
   const change24h    = prevDayPx && currentPrice
     ? ((currentPrice - prevDayPx) / prevDayPx) * 100
+    : null
+
+  // OI in USD: openInterest (contracts) × markPx
+  const oiUsd = mkt?.openInterest != null && mkt?.markPx != null
+    ? mkt.openInterest * mkt.markPx
     : null
 
   return (
@@ -124,15 +136,9 @@ export default function ChartPanel({
       style={{ ...styles.panel, ...(isFocused ? styles.panelFocused : {}) }}
       onClick={onFocus}
     >
-      {/* ── Header ──────────────────────────────────────────────────── */}
+      {/* ── Main header row ─────────────────────────────────────────── */}
       <div style={styles.header}>
-        {/* Panel index badge (keyboard shortcut hint) */}
-        <span
-          style={{
-            ...styles.panelIndex,
-            ...(isFocused ? styles.panelIndexFocused : {}),
-          }}
-        >
+        <span style={{ ...styles.panelIndex, ...(isFocused ? styles.panelIndexFocused : {}) }}>
           {panelIndex + 1}
         </span>
 
@@ -143,26 +149,55 @@ export default function ChartPanel({
             {currentPrice != null ? formatPrice(currentPrice) : '—'}
           </span>
           {change24h != null && (
-            <span
-              style={{
-                ...styles.change,
-                color: change24h >= 0 ? '#26a69a' : '#ef5350',
-              }}
-            >
+            <span style={{ ...styles.change, color: change24h >= 0 ? '#26a69a' : '#ef5350' }}>
               {formatPct(change24h)}
             </span>
           )}
         </div>
 
+        {/* Alert bell — stops click propagation to prevent focusing the panel */}
+        <div onClick={e => e.stopPropagation()}>
+          <AlertBell symbol={symbol} />
+        </div>
+
         <TimeframeSelector value={interval} onChange={onIntervalChange} />
       </div>
 
+      {/* ── Secondary stats row (OI + Funding) ──────────────────────── */}
+      {mkt && (
+        <div style={styles.statRow}>
+          {oiUsd != null && (
+            <div style={styles.stat}>
+              <span style={styles.statLabel}>OI</span>
+              <span style={styles.statValue}>{formatVolume(oiUsd)}</span>
+            </div>
+          )}
+          {mkt.funding != null && (
+            <div style={styles.stat}>
+              <span style={styles.statLabel}>Funding</span>
+              <span style={{
+                ...styles.statValue,
+                color: Math.abs(mkt.funding * 100) >= 0.10
+                  ? mkt.funding >= 0 ? '#26a69a' : '#ef5350'
+                  : Math.abs(mkt.funding * 100) >= 0.05 ? '#f59e0b' : '#8e8ea0',
+              }}>
+                {mkt.funding >= 0 ? '+' : ''}{(mkt.funding * 100).toFixed(4)}%
+              </span>
+            </div>
+          )}
+          {mkt.dayNtlVlm != null && (
+            <div style={styles.stat}>
+              <span style={styles.statLabel}>Vol</span>
+              <span style={styles.statValue}>{formatVolume(mkt.dayNtlVlm)}</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── Chart area ──────────────────────────────────────────────── */}
       <div style={styles.chartArea}>
-        {/* Loading skeleton */}
         {isLoading && <ChartSkeleton />}
 
-        {/* Error state */}
         {!isLoading && error && (
           <div style={styles.errorOverlay}>
             <span style={styles.errorIcon}>⚠</span>
@@ -171,11 +206,7 @@ export default function ChartPanel({
           </div>
         )}
 
-        {/* Chart is always mounted (imperative lifecycle) */}
-        <CandleChart
-          candles={candles}
-          registerUpdateCallback={registerUpdateCallback}
-        />
+        <CandleChart candles={candles} registerUpdateCallback={registerUpdateCallback} />
       </div>
     </div>
   )

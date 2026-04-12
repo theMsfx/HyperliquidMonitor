@@ -1,6 +1,6 @@
 # HyperliquidMonitor
 
-A real-time trading dashboard for monitoring Hyperliquid perpetuals — 4 independently configurable candlestick charts with live price updates, a stats bar, and a sortable market overview table.
+A real-time trading dashboard for monitoring Hyperliquid perpetuals — 4 independently configurable candlestick charts with live data, a sortable market table, top movers, funding rate history, correlation matrix, and price alerts.
 
 ---
 
@@ -41,7 +41,6 @@ npm run preview    # preview the production build locally
 ## Features
 
 ### Phase 1 — Charts (MVP)
-
 | Feature | Description |
 |---|---|
 | **4-chart grid** | 2×2 layout, each panel fully independent |
@@ -50,32 +49,40 @@ npm run preview    # preview the production build locally
 | **Live prices** | allMids WebSocket stream, updates ~1s |
 | **24h Δ%** | Computed from REST market data, shown in each chart header |
 | **Candlestick charts** | TradingView lightweight-charts — professional OHLC rendering |
-| **WS status indicator** | Green / yellow / red dot in header shows connection health |
-| **Auto-reconnect** | WebSocket reconnects automatically with exponential backoff |
+| **WS status indicator** | Green / yellow / red dot shows connection health |
+| **Auto-reconnect** | WebSocket reconnects with exponential backoff |
 | **Dark theme** | Trader-optimized dark UI |
 
 ### Phase 2 — Market Overview
-
 | Feature | Description |
 |---|---|
-| **Stats bar** | Live price, 24h Δ%, volume, funding rate and OI for each of the 4 displayed symbols |
-| **Market table** | All Hyperliquid perps in a scrollable, sortable table |
-| **Sort by any column** | Symbol, Price, 24h Δ%, Volume, Funding, OI — click header to sort/reverse |
-| **Funding badges** | Color-coded: gray (normal) → amber (≥ 0.05%) → red/green (≥ 0.10%) |
+| **Stats bar** | Live price, 24h Δ%, volume, funding, OI for all 4 displayed symbols |
+| **Market table** | All Hyperliquid perps — scrollable, sortable by any column |
+| **Funding badges** | Color-coded: gray → amber (≥0.05%) → red/green (≥0.10%) |
 
 ### Phase 3 — Persistence & Polish
-
 | Feature | Description |
 |---|---|
-| **Volume sub-chart** | Volume histogram below each candlestick chart — green/red bars matching candle direction |
-| **Loading skeletons** | Animated placeholder bars shown while candle data is fetching |
-| **Error states** | Clear "No data available" overlay if a symbol has no history |
-| **localStorage persistence** | Your 4 symbol + timeframe settings are saved across browser refreshes |
+| **Volume sub-chart** | Volume histogram below each candlestick chart, direction-coloured |
+| **Loading skeletons** | Animated placeholder while candle data fetches |
+| **Error states** | Clear overlay when a symbol has no data |
+| **localStorage** | Symbol + interval + layout saved across browser sessions |
 | **Keyboard shortcuts** | See table below |
-| **Panel focus indicator** | Green border + highlighted badge on the active panel |
+| **Panel focus** | Green border + highlighted index badge on active panel |
 
-#### Keyboard Shortcuts
+### Phase 4 — Advanced Trader Tools
+| Feature | Description |
+|---|---|
+| **Layout modes** | Switch between 2×2, 1-large+3, 4 rows, 4 columns — saved to localStorage |
+| **OI + Funding stats** | Open Interest, funding rate, and 24h volume shown in every chart header |
+| **Price alerts** | Set above/below price alerts per symbol — fires browser notifications when crossed; persisted to localStorage |
+| **Top Movers tab** | Live top-5 gainers and top-5 losers by 24h % — updates in real time |
+| **Funding History tab** | 30-day historical funding rate chart (lightweight-charts line chart) for any of the 4 displayed symbols |
+| **Correlation Matrix tab** | 4×4 heatmap of 60-day daily log-return correlations between the 4 displayed symbols |
 
+---
+
+## Keyboard Shortcuts
 | Key | Action |
 |---|---|
 | `1` `2` `3` `4` | Focus / unfocus chart panel (toggle) |
@@ -87,29 +94,26 @@ npm run preview    # preview the production build locally
 ## Layout
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│  ◈ HyperliquidMonitor     1–4 focus · ←→ timeframe · Esc    ● connected │
-├─────────────────────────────────────────────────────────────────────────┤
-│  [BTC card]  [WTI Oil card]  [SPX card]  [XYZ100 card]                  │
-├──────────────────────────────────────────────┬──────────────────────────┤
-│                                              │  Market Overview          │
-│  [1] BTC / 15m       │  [2] WTI / 15m       │  Symbol │ Price │ …      │
-│  ┌──────────────────┐ │ ┌──────────────────┐ │  ─────────────────────── │
-│  │ candlestick chart│ │ │ candlestick chart│ │  BTC    │ 84,234 │ …    │
-│  │ volume bars      │ │ │ volume bars      │ │  ETH    │  3,210 │ …    │
-│  └──────────────────┘ │ └──────────────────┘ │  …                       │
-│  ─────────────────────┤────────────────────  │                           │
-│  [3] SPX / 15m       │  [4] XYZ100 / 15m    │                           │
-│  ┌──────────────────┐ │ ┌──────────────────┐ │                           │
-│  │                  │ │ │                  │ │                           │
-│  └──────────────────┘ │ └──────────────────┘ │                           │
-└──────────────────────────────────────────────┴──────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  ◈ HyperliquidMonitor   [2×2][1+3][4R][4C]   1–4 focus · ←→ TF   ●connected│
+├─────────────────────────────────────────────────────────────────────────────┤
+│  [BTC stat card]   [WTI stat card]   [SPX stat card]   [XYZ100 stat card]   │
+├────────────────────────────────────────────┬────────────────────────────────┤
+│  [1] BTC        +2.34%  🔔  1m 5m [15m] … │ Markets│Movers│Funding│Corr    │
+│  OI: $14.2B  Funding: +0.0120%  Vol: $1.8B │ ─────────────────────────────  │
+│  ┌──────────────┐  ┌──────────────┐        │ Markets tab: full coin table   │
+│  │ candlestick  │  │ candlestick  │        │ Movers tab: top 5 ↑ / top 5 ↓  │
+│  │ volume bars  │  │ volume bars  │        │ Funding tab: 30d funding chart  │
+│  └──────────────┘  └──────────────┘        │ Correlation: 4×4 heatmap       │
+│  ┌──────────────┐  ┌──────────────┐        │                                 │
+│  │              │  │              │        │                                 │
+│  └──────────────┘  └──────────────┘        │                                 │
+└────────────────────────────────────────────┴────────────────────────────────┘
 ```
 
 ---
 
 ## Default Symbols
-
 | Chart | Symbol ID | Display |
 |---|---|---|
 | 1 | `BTC` | BTC |
@@ -117,8 +121,8 @@ npm run preview    # preview the production build locally
 | 3 | `xyz:SPX` | SPX (S&P 500) |
 | 4 | `xyz:XYZ100` | XYZ100 (Nasdaq-100) |
 
-If a default symbol is not available on Hyperliquid, it automatically falls back to `ETH`.
-Your custom symbol selections are saved to `localStorage` and restored on next visit.
+If a default symbol is not available, it falls back to `ETH`.  
+All selections are saved to `localStorage` and restored on next visit.
 
 ---
 
@@ -127,60 +131,63 @@ Your custom symbol selections are saved to `localStorage` and restored on next v
 ```
 src/
 ├── api/
-│   ├── hyperliquid.js              # REST client
+│   ├── hyperliquid.js              # REST client (candles, meta, funding history)
 │   └── websocket.js                # Singleton WebSocket manager
 ├── components/
+│   ├── alerts/
+│   │   └── AlertBell.jsx           # Per-panel 🔔 alert button + popover
 │   ├── chart/
-│   │   ├── CandleChart.jsx         # lightweight-charts with volume histogram
-│   │   └── ChartSkeleton.jsx       # Animated loading skeleton
+│   │   ├── CandleChart.jsx         # Candlestick + volume histogram
+│   │   └── ChartSkeleton.jsx       # Loading animation
 │   ├── chartGrid/
-│   │   ├── ChartGrid.jsx           # 2×2 grid with focus management
-│   │   └── ChartPanel.jsx          # Panel: controls, header, chart, overlays
+│   │   ├── ChartGrid.jsx           # Grid with 4 layout modes
+│   │   └── ChartPanel.jsx          # Panel: controls, OI/funding stats, alerts
 │   ├── controls/
-│   │   ├── SymbolSelector.jsx      # Searchable symbol dropdown
-│   │   └── TimeframeSelector.jsx   # TF button group
+│   │   ├── SymbolSelector.jsx
+│   │   └── TimeframeSelector.jsx
+│   ├── correlation/
+│   │   └── CorrelationMatrix.jsx   # 4×4 Pearson correlation heatmap
+│   ├── funding/
+│   │   └── FundingChart.jsx        # 30-day funding rate line chart
+│   ├── layout/
+│   │   └── LayoutToggle.jsx        # 2×2 / 1+3 / 4R / 4C switcher
 │   ├── marketTable/
-│   │   ├── MarketTable.jsx         # Sortable market overview table
-│   │   ├── MarketTableRow.jsx      # Single row
-│   │   └── FundingBadge.jsx        # Color-coded funding rate badge
-│   └── statsBar/
-│       └── StatsBar.jsx            # 4 stat cards for displayed symbols
+│   │   ├── MarketTable.jsx
+│   │   ├── MarketTableRow.jsx
+│   │   └── FundingBadge.jsx
+│   ├── rightPanel/
+│   │   └── RightPanel.jsx          # Tabbed sidebar (Markets/Movers/Funding/Corr)
+│   ├── statsBar/
+│   │   └── StatsBar.jsx
+│   └── topMovers/
+│       └── TopMovers.jsx           # Live top-5 gainers + losers
 ├── constants/
 │   ├── defaultSymbols.js
 │   └── intervals.js
 ├── context/
-│   ├── MarketContext.jsx           # Market data + coin list (30s poll)
-│   └── PriceContext.jsx            # Live mid-prices via WebSocket
+│   ├── MarketContext.jsx
+│   └── PriceContext.jsx
 ├── hooks/
-│   ├── useCandleData.js            # REST + WS candle data per panel
-│   ├── useKeyboardShortcuts.js     # 1-4 / ←→ / Esc shortcuts
-│   └── useLocalStorage.js          # localStorage-backed useState
+│   ├── useCandleData.js
+│   ├── useKeyboardShortcuts.js
+│   ├── useLocalStorage.js
+│   └── usePriceAlerts.js           # Alert state, crossing detection, notifications
 └── utils/
-    ├── candleAdapter.js            # Hyperliquid OHLC+volume → lightweight-charts
-    └── formatters.js               # Price, %, volume, funding formatters
+    ├── candleAdapter.js
+    └── formatters.js
 ```
-
----
-
-## Roadmap
-
-- **Phase 4** — Top movers widget, price alerts, OI overlay, correlation matrix, layout modes
-
-See `PRD.md` for the full product requirements document.
 
 ---
 
 ## API
 
 Hyperliquid API is public — no authentication required.
-
 - REST: `https://api.hyperliquid.xyz/info`
 - WebSocket: `wss://api.hyperliquid.xyz/ws`
 
 ---
 
 ## Tech Stack
-
 - [React 18](https://react.dev/) + [Vite 5](https://vitejs.dev/)
 - [lightweight-charts v4](https://tradingview.github.io/lightweight-charts/) by TradingView
-- Vanilla CSS (no external CSS framework — keeps bundle minimal)
+- Vanilla CSS — no external CSS framework
