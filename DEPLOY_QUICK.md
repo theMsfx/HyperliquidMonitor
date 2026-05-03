@@ -6,12 +6,12 @@ Pick one path. All run permanently.
 
 ### 1. On Linux Server
 ```bash
-git clone <repo> hyperliquid
-cd hyperliquid
+git clone <repo> HyperliquidMonitor
+cd HyperliquidMonitor
 docker-compose up -d
 ```
 
-Done. App runs at `http://server:80`
+Done. App runs at `http://server:8051`
 
 ### 2. Edit Config
 ```bash
@@ -33,8 +33,8 @@ docker-compose stop                   # Stop
 ### 1. On Local Machine
 ```bash
 npm run build
-scp -r dist/* user@server:/var/www/hl/
-scp src/config.json user@server:/var/www/hl/
+scp -r dist/* user@server:/var/www/HyperliquidMonitor/
+scp src/config.json user@server:/var/www/HyperliquidMonitor/
 ```
 
 ### 2. On Server
@@ -43,26 +43,26 @@ sudo apt-get install -y nginx
 sudo systemctl start nginx
 
 # Create nginx config
-sudo tee /etc/nginx/sites-available/hl > /dev/null <<'EOF'
+sudo tee /etc/nginx/sites-available/HyperliquidMonitor > /dev/null <<'EOF'
 server {
-    listen 80;
-    root /var/www/hl;
+    listen 8051;
+    root /var/www/HyperliquidMonitor;
     index index.html;
     location / { try_files $uri /index.html; }
     location = /config.json { add_header Content-Type application/json; }
 }
 EOF
 
-sudo ln -s /etc/nginx/sites-available/hl /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/HyperliquidMonitor /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl restart nginx
 ```
 
-App at `http://server`
+App at `http://server:8051`
 
 ### 3. Edit Config
 ```bash
-nano /var/www/hl/config.json
+nano /var/www/HyperliquidMonitor/config.json
 ```
 
 ---
@@ -75,7 +75,7 @@ curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
 sudo apt-get install -y nodejs
 sudo npm install -g pm2
 
-cd /opt/hyperliquid
+cd /opt/HyperliquidMonitor
 npm run build
 pm2 start ecosystem.config.js
 pm2 save
@@ -84,11 +84,11 @@ pm2 startup
 
 ### 2. Proxy with Nginx
 ```bash
-sudo tee /etc/nginx/sites-available/hl > /dev/null <<'EOF'
+sudo tee /etc/nginx/sites-available/HyperliquidMonitor > /dev/null <<'EOF'
 server {
-    listen 80;
+    listen 8051;
     location / {
-        proxy_pass http://localhost:3000;
+        proxy_pass http://localhost:8051;
         proxy_set_header Host $host;
     }
 }
@@ -127,10 +127,10 @@ Edit config.json on server → reload browser. No rebuild.
 nano src/config.json
 
 # Nginx
-nano /var/www/hl/config.json
+nano /var/www/HyperliquidMonitor/config.json
 
 # PM2
-nano /opt/hyperliquid/src/config.json
+nano /opt/HyperliquidMonitor/src/config.json
 ```
 
 ---
@@ -170,9 +170,9 @@ pm2 logs
 
 ## Troubleshooting
 
-**Port 80 already in use?**
+**Port 8051 already in use?**
 ```bash
-sudo lsof -i :80
+sudo lsof -i :8051
 # Kill: sudo kill -9 <PID>
 ```
 
@@ -184,7 +184,7 @@ sudo chmod 666 config.json
 **App won't load?**
 - Check logs: `docker logs`, `tail -f /var/log/nginx/error.log`, `pm2 logs`
 - Verify dist/ exists
-- Check firewall: `sudo ufw allow 80/tcp`
+- Check firewall: `sudo ufw allow 8051/tcp`
 
 **Password not working?**
 - Ensure config.json is valid JSON (use `jq config.json`)

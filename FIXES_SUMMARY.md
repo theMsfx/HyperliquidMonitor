@@ -53,7 +53,7 @@
 - `nginx.conf` — Web server config
 - `server.js` — Express server for PM2 option
 - `ecosystem.config.js` — PM2 process manager config
-- `hyperliquid-monitor.service` — Systemd service file
+- `HyperliquidMonitor.service` — Systemd service file
 - `scripts/build-and-deploy.sh` — Deploy script
 - `DEPLOY.md` — Full deployment guide (3 options)
 - `DEPLOY_QUICK.md` — 5-minute quick start

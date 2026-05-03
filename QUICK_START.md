@@ -58,7 +58,7 @@ docker-compose up -d
 ### Simplest: Nginx
 ```bash
 npm run build
-scp -r dist/* user@server:/var/www/hl/
+scp -r dist/* user@server:/var/www/HyperliquidMonitor/
 ```
 
 ### Flexible: PM2

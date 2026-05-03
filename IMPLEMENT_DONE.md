@@ -58,14 +58,14 @@ All working? ✅ Deploy.
 ### Option 1: Docker (Easiest)
 ```bash
 docker-compose up -d
-# App at http://localhost:80
+# App at http://localhost:8051
 ```
 
 ### Option 2: Nginx + Static
 ```bash
 npm run build
-scp -r dist/* user@server:/var/www/hl/
-scp src/config.json user@server:/var/www/hl/
+scp -r dist/* user@server:/var/www/HyperliquidMonitor/
+scp src/config.json user@server:/var/www/HyperliquidMonitor/
 # Setup nginx, restart
 ```
 

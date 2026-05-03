@@ -21,6 +21,6 @@ COPY src/config.json /usr/share/nginx/html/config.json
 # Copy nginx config
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
+EXPOSE 8051
 
 CMD ["nginx", "-g", "daemon off;"]

@@ -19,7 +19,7 @@
 **Deploy:**
 ```bash
 git clone <repo>
-cd hyperliquid-monitor
+cd HyperliquidMonitor
 docker-compose up -d
 ```
 
@@ -32,8 +32,8 @@ docker-compose up -d
 
 **Deploy:**
 ```bash
-scp -r dist/* user@server:/var/www/hl/
-scp src/config.json user@server:/var/www/hl/
+scp -r dist/* user@server:/var/www/HyperliquidMonitor/
+scp src/config.json user@server:/var/www/HyperliquidMonitor/
 # On server: update nginx config and restart
 ```
 
@@ -69,7 +69,7 @@ pm2 startup
 ## Add HTTPS (Optional but Recommended)
 
 - [ ] Domain points to server
-- [ ] Port 80 accessible from internet
+- [ ] Port 8051 accessible from internet
 - [ ] Certbot installed: `sudo apt-get install certbot python3-certbot-nginx`
 - [ ] Cert requested: `sudo certbot certonly --nginx -d yourdomain.com`
 - [ ] nginx.conf updated with SSL paths
@@ -99,7 +99,7 @@ pm2 startup
 
 **Rollback (Nginx):**
 ```bash
-scp -r backup/dist/* user@server:/var/www/hl/
+scp -r backup/dist/* user@server:/var/www/HyperliquidMonitor/
 # Reload browser
 ```
 
@@ -117,7 +117,7 @@ pm2 restart
 
 ## Security Checklist
 
-- [ ] Firewall allows only 80/443
+- [ ] Firewall allows only 8051/443
 - [ ] SSH key auth (not password)
 - [ ] config.json not committed to git if password set
 - [ ] File permissions correct: `chmod 755 dist`, `chmod 644 config.json`

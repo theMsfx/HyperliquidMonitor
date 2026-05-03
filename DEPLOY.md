@@ -17,20 +17,20 @@ Outputs `dist/` folder with static files.
 ### 2. Copy to Server
 
 ```bash
-scp -r dist/ user@server.com:/var/www/hyperliquid-monitor/
-scp src/config.json user@server.com:/var/www/hyperliquid-monitor/config.json
+scp -r dist/ user@server.com:/var/www/HyperliquidMonitor/
+scp src/config.json user@server.com:/var/www/HyperliquidMonitor/config.json
 ```
 
 ### 3. Configure Nginx
 
-SSH into server, create `/etc/nginx/sites-available/hyperliquid`:
+SSH into server, create `/etc/nginx/sites-available/HyperliquidMonitor`:
 
 ```nginx
 server {
-    listen 80;
+    listen 8051;
     server_name yourdomain.com;
 
-    root /var/www/hyperliquid-monitor;
+    root /var/www/HyperliquidMonitor;
     index index.html;
 
     # SPA routing — all routes → index.html
@@ -54,7 +54,7 @@ server {
 
 Enable site:
 ```bash
-sudo ln -s /etc/nginx/sites-available/hyperliquid /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/HyperliquidMonitor /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl restart nginx
 ```
@@ -63,7 +63,7 @@ sudo systemctl restart nginx
 
 SSH in and edit:
 ```bash
-nano /var/www/hyperliquid-monitor/config.json
+nano /var/www/HyperliquidMonitor/config.json
 ```
 
 Reload browser — no rebuild needed.
@@ -107,7 +107,7 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'index.html'))
 })
 
-app.listen(3000, () => console.log('Server running on :3000'))
+app.listen(8051, () => console.log('Server running on :8051'))
 ```
 
 ### 3. Install PM2
@@ -119,7 +119,7 @@ sudo npm install -g pm2
 ### 4. Start App with PM2
 
 ```bash
-pm2 start server.js --name hyperliquid
+pm2 start server.js --name HyperliquidMonitor
 pm2 save
 pm2 startup
 ```
@@ -130,11 +130,11 @@ Auto-starts on reboot.
 
 ```nginx
 server {
-    listen 80;
+    listen 8051;
     server_name yourdomain.com;
 
     location / {
-        proxy_pass http://localhost:3000;
+        proxy_pass http://localhost:8051;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
@@ -148,9 +148,9 @@ server {
 
 ```bash
 pm2 list                 # Show status
-pm2 logs hyperliquid     # View logs
-pm2 restart hyperliquid  # Restart
-pm2 stop hyperliquid     # Stop
+pm2 logs HyperliquidMonitor     # View logs
+pm2 restart HyperliquidMonitor  # Restart
+pm2 stop HyperliquidMonitor     # Stop
 ```
 
 ## Option 3: Docker (Portable, Easy Deploy)
@@ -173,7 +173,7 @@ FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY --from=build /app/src/config.json /usr/share/nginx/html/config.json
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+EXPOSE 8051
 CMD ["nginx", "-g", "daemon off;"]
 ```
 
@@ -181,7 +181,7 @@ CMD ["nginx", "-g", "daemon off;"]
 
 ```nginx
 server {
-    listen 80;
+    listen 8051;
     root /usr/share/nginx/html;
     index index.html;
 
@@ -203,17 +203,17 @@ server {
 ### 3. Build Image
 
 ```bash
-docker build -t hyperliquid-monitor .
+docker build -t HyperliquidMonitor .
 ```
 
 ### 4. Run Container
 
 ```bash
 docker run -d \
-  --name hyperliquid \
-  -p 80:80 \
+  --name HyperliquidMonitor \
+  -p 8051:8051 \
   -v /path/to/config.json:/usr/share/nginx/html/config.json \
-  hyperliquid-monitor
+  HyperliquidMonitor
 ```
 
 Auto-restarts on crash/reboot (add `--restart always`).
@@ -241,7 +241,7 @@ server {
 }
 
 server {
-    listen 80;
+    listen 8051;
     server_name yourdomain.com;
     return 301 https://$server_name$request_uri;
 }
@@ -259,7 +259,7 @@ All options: SSH and edit `/path/to/config.json`, reload browser.
 
 ```bash
 ssh user@server.com
-nano /var/www/hyperliquid-monitor/config.json
+nano /var/www/HyperliquidMonitor/config.json
 # or
 nano /path/to/docker/config.json
 ```
@@ -270,7 +270,7 @@ Changes apply immediately (browser only caches 1 hour).
 
 Open ports (Ubuntu):
 ```bash
-sudo ufw allow 80/tcp
+sudo ufw allow 8051/tcp
 sudo ufw allow 443/tcp
 sudo ufw enable
 ```
@@ -290,7 +290,7 @@ tail -f /var/log/nginx/error.log
 
 ### Docker Logs
 ```bash
-docker logs -f hyperliquid
+docker logs -f HyperliquidMonitor
 ```
 
 ## Quick Checklist

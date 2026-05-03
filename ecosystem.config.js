@@ -1,13 +1,13 @@
 module.exports = {
   apps: [
     {
-      name: 'hyperliquid-monitor',
+      name: 'HyperliquidMonitor',
       script: './server.js',
       instances: 1,
       exec_mode: 'fork',
       env: {
         NODE_ENV: 'production',
-        PORT: 3000,
+        PORT: 8051,
       },
       // Auto-restart on crash
       max_memory_restart: '500M',
