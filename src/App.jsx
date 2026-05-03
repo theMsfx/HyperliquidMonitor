@@ -32,11 +32,12 @@ const S = {
     display: 'flex',
     alignItems: 'center',
     padding: '0 12px',
-    height: '44px',
+    minHeight: '44px',
     borderBottom: '1px solid #2e2e38',
     flexShrink: 0,
     background: '#141417',
-    gap: '10px',
+    gap: '6px',
+    flexWrap: 'wrap',
   },
   logo: {
     display: 'flex',
@@ -47,7 +48,7 @@ const S = {
     letterSpacing: '0.04em',
     color: '#e8e8ed',
     flexShrink: 0,
-    marginRight: '6px',
+    marginRight: '4px',
   },
   accent: { color: '#26a69a' },
 
@@ -60,12 +61,12 @@ const S = {
 
   spacer: { flex: 1 },
 
-  /* Toggle buttons (Sidebar / Stats) */
+  /* Toggle buttons */
   toggleBtn: {
     display: 'flex',
     alignItems: 'center',
     gap: '5px',
-    padding: '3px 9px',
+    padding: '3px 8px',
     background: 'transparent',
     border: '1px solid #2e2e38',
     borderRadius: '4px',
@@ -76,11 +77,21 @@ const S = {
     whiteSpace: 'nowrap',
     transition: 'color 0.12s, background 0.12s, border-color 0.12s',
     letterSpacing: '0.02em',
+    flexShrink: 0,
   },
   toggleBtnOn: {
     color: '#e8e8ed',
     background: '#26262d',
     borderColor: '#3e3e4a',
+  },
+
+  /* Indicator dot in MA toggle */
+  indDot: {
+    display: 'inline-block',
+    width: '7px',
+    height: '7px',
+    borderRadius: '50%',
+    flexShrink: 0,
   },
 
   /* WS status */
@@ -130,6 +141,18 @@ const STATUS_COLORS = {
   disconnected: '#ef5350',
 }
 
+/* ── Mobile detection hook ──────────────────────────────────────────── */
+
+function useIsMobile(breakpoint = 768) {
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < breakpoint)
+  useEffect(() => {
+    const handler = () => setIsMobile(window.innerWidth < breakpoint)
+    window.addEventListener('resize', handler)
+    return () => window.removeEventListener('resize', handler)
+  }, [breakpoint])
+  return isMobile
+}
+
 /* ── WS status indicator ────────────────────────────────────────────── */
 
 function WsStatus() {
@@ -145,10 +168,10 @@ function WsStatus() {
 
 /* ── Toggle button ──────────────────────────────────────────────────── */
 
-function ToggleButton({ label, icon, active, onClick, title }) {
+function ToggleButton({ label, icon, active, onClick, title, style }) {
   return (
     <button
-      style={{ ...S.toggleBtn, ...(active ? S.toggleBtnOn : {}) }}
+      style={{ ...S.toggleBtn, ...(active ? S.toggleBtnOn : {}), ...style }}
       onClick={onClick}
       title={title}
     >
@@ -188,27 +211,23 @@ function sanitizePanel(p, fallback) {
   }
 }
 
-/* ── Main dashboard (inside context providers) ──────────────────────── */
+/* ── Main dashboard ─────────────────────────────────────────────────── */
 
-function Dashboard({ showStats, showSidebar }) {
+function Dashboard({ showStats, showSidebar, columns, activeIndicators }) {
   const { coinList } = useMarket()
   const { config } = useConfig()
 
-  /* Persisted state */
-  const [chartCount,   setChartCount]   = useLocalStorage('hl-monitor-count',   DEFAULT_CHART_COUNT)
-  const [rawPanels,    setRawPanels]    = useLocalStorage('hl-monitor-panels',   buildDefaultPanels(DEFAULT_CHART_COUNT, config.symbols))
+  const [chartCount, setChartCount] = useLocalStorage('hl-monitor-count',  DEFAULT_CHART_COUNT)
+  const [rawPanels,  setRawPanels]  = useLocalStorage('hl-monitor-panels', buildDefaultPanels(DEFAULT_CHART_COUNT, config.symbols))
 
-  /* Derive panels: sanitize + resize to current chartCount */
   const panels = useMemo(() => {
     const sanitized = (Array.isArray(rawPanels) ? rawPanels : [])
       .map(p => sanitizePanel(p, FALLBACK_SYMBOL))
     return resizePanels(sanitized, chartCount, config.symbols)
   }, [rawPanels, chartCount, config.symbols])
 
-  /* Focused panel for keyboard nav */
   const [focusedPanel, setFocusedPanel] = useState(null)
 
-  /* Validate symbols against live coin list */
   useEffect(() => {
     if (coinList.length === 0) return
     const known = new Set(coinList.map(c => c.name))
@@ -217,15 +236,14 @@ function Dashboard({ showStats, showSidebar }) {
       return arr.map(p => ({
         ...sanitizePanel(p, FALLBACK_SYMBOL),
         symbol: known.has(p?.symbol)
-            ? p.symbol                         // native perp — confirmed in meta
+            ? p.symbol
             : p?.symbol?.includes(':')
-              ? p.symbol                       // HIP-3 perp — trust as-is
-              : FALLBACK_SYMBOL.id,            // unknown native ticker — replace
+              ? p.symbol
+              : FALLBACK_SYMBOL.id,
       }))
     })
   }, [coinList]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Change a single panel */
   function handlePanelChange(idx, changes) {
     setRawPanels(prev => {
       const arr = Array.isArray(prev) ? [...prev] : buildDefaultPanels(chartCount, config.symbols)
@@ -234,7 +252,6 @@ function Dashboard({ showStats, showSidebar }) {
     })
   }
 
-  /* Change chart count — resize panels array */
   function handleCountChange(newCount) {
     setChartCount(newCount)
     setRawPanels(prev => {
@@ -244,7 +261,6 @@ function Dashboard({ showStats, showSidebar }) {
     if (focusedPanel !== null && focusedPanel >= newCount) setFocusedPanel(null)
   }
 
-  /* Global timeframe — set all panels to same TF */
   function handleGlobalTf(interval) {
     setRawPanels(prev => {
       const arr = Array.isArray(prev) ? prev : buildDefaultPanels(chartCount)
@@ -252,27 +268,16 @@ function Dashboard({ showStats, showSidebar }) {
     })
   }
 
-  /* Common TF across all panels (null = mixed) */
   const globalInterval = useMemo(() => {
     if (!panels.length) return null
     const first = panels[0].interval
     return panels.every(p => p.interval === first) ? first : null
   }, [panels])
 
-  /* Keyboard shortcuts */
-  useKeyboardShortcuts({
-    focusedPanel,
-    setFocusedPanel,
-    panels,
-    onPanelChange: handlePanelChange,
-  })
+  useKeyboardShortcuts({ focusedPanel, setFocusedPanel, panels, onPanelChange: handlePanelChange })
 
   return (
     <>
-      {/* ── Controls exposed upward via render props pattern (shared state) */}
-      {/* These are rendered by Header via context — simpler: we expose via window event */}
-      {/* Actually we lift controls into a separate context-free component above */}
-
       {showStats && <StatsBar panels={panels} />}
 
       <div style={S.content}>
@@ -281,11 +286,12 @@ function Dashboard({ showStats, showSidebar }) {
           focusedPanel={focusedPanel}
           onPanelChange={handlePanelChange}
           onFocus={setFocusedPanel}
+          columns={columns}
+          activeIndicators={activeIndicators}
         />
         {showSidebar && <RightPanel panels={panels} />}
       </div>
 
-      {/* Expose chart controls to header via a portal-style hidden element */}
       <DashboardHeaderControls
         chartCount={chartCount}
         onCountChange={handleCountChange}
@@ -297,8 +303,6 @@ function Dashboard({ showStats, showSidebar }) {
 }
 
 /* ── Bridge: exposes dashboard controls into the header ─────────────── */
-// We use a simple event-based bridge so the header can render dropdowns
-// that are logically owned by Dashboard state.
 
 const CONTROL_EVENT = 'hl-dashboard-controls'
 
@@ -315,25 +319,47 @@ function DashboardHeaderControls({ chartCount, onCountChange, globalInterval, on
 /* ── Root App ───────────────────────────────────────────────────────── */
 
 function AppContent() {
-  const { resetLayout } = useConfig()
+  const { config, resetLayout } = useConfig()
+  const isMobile = useIsMobile()
 
-  /* UI visibility toggles — persisted */
+  /* ── Desktop layout toggles (persisted) ───────────────────────────── */
   const [showStats,   setShowStats]   = useLocalStorage('hl-monitor-stats',   true)
   const [showSidebar, setShowSidebar] = useLocalStorage('hl-monitor-sidebar', true)
 
-  /* Help modal state */
+  /* ── Mobile layout toggles (separate keys, default from config) ───── */
+  const mobileCfg = config.mobileLayout ?? {}
+  const [mobileColumns,  setMobileColumns]  = useLocalStorage('hl-monitor-mobile-cols',    mobileCfg.columns    ?? 1)
+  const [mobileStats,    setMobileStats]    = useLocalStorage('hl-monitor-mobile-stats',   !(mobileCfg.hideStats   ?? true))
+  const [mobileSidebar,  setMobileSidebar]  = useLocalStorage('hl-monitor-mobile-sidebar', !(mobileCfg.hideSidebar ?? true))
+
+  /* Effective values — switch between mobile and desktop */
+  const effectiveShowStats   = isMobile ? mobileStats   : showStats
+  const effectiveShowSidebar = isMobile ? mobileSidebar : showSidebar
+  const effectiveColumns     = isMobile ? mobileColumns : null
+
+  /* ── Indicator toggle state (persisted, defaults from config) ──────── */
+  const [indicatorToggles, setIndicatorToggles] = useLocalStorage(
+    'hl-monitor-indicators',
+    Object.fromEntries((config.indicators ?? []).map(ind => [`${ind.type}${ind.period}`, ind.enabled]))
+  )
+
+  const activeIndicators = useMemo(() =>
+    (config.indicators ?? []).filter(ind => indicatorToggles[`${ind.type}${ind.period}`] ?? ind.enabled),
+    [config.indicators, indicatorToggles]
+  )
+
+  /* ── Help modal ─────────────────────────────────────────────────────── */
   const [showHelp, setShowHelp] = useState(false)
 
-  /* Dashboard controls received via event bridge */
+  /* ── Dashboard controls bridge ─────────────────────────────────────── */
   const [dashControls, setDashControls] = useState(null)
-
   useEffect(() => {
     function handler(e) { setDashControls(e.detail) }
     window.addEventListener(CONTROL_EVENT, handler)
     return () => window.removeEventListener(CONTROL_EVENT, handler)
   }, [])
 
-  // Help modal keyboard shortcut
+  /* ── Keyboard: ? = help modal ──────────────────────────────────────── */
   useEffect(() => {
     function handler(e) {
       if (e.key === '?' && document.activeElement?.tagName !== 'INPUT') {
@@ -344,106 +370,143 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
+  /* ── Toggle indicator helper ────────────────────────────────────────── */
+  function toggleIndicator(key) {
+    setIndicatorToggles(prev => ({ ...prev, [key]: !(prev[key] ?? false) }))
+  }
+
   return (
     <div style={S.app}>
 
-      {/* ── Password Prompt (if configured) ─────────────────────── */}
       <PasswordPrompt />
-
-      {/* ── Help Modal ─────────────────────────────────────────── */}
       <HelpModal open={showHelp} onClose={() => setShowHelp(false)} />
 
-      {/* ── Header ─────────────────────────────────────────────── */}
+      {/* ── Header ───────────────────────────────────────────────────── */}
       <header style={S.header}>
 
-            {/* Logo */}
-            <div style={S.logo}>
-              <span style={S.accent}>◈</span>
-              <span>Hyperliquid<span style={S.accent}>Monitor</span></span>
-            </div>
+        {/* Logo */}
+        <div style={S.logo}>
+          <span style={S.accent}>◈</span>
+          <span>Hyperliquid<span style={S.accent}>Monitor</span></span>
+        </div>
 
-            <div style={S.divider} />
+        <div style={S.divider} />
 
-            {/* Chart count selector */}
-            {dashControls && (
-              <ChartCountSelector
-                count={dashControls.chartCount}
-                onChange={dashControls.onCountChange}
-              />
-            )}
+        {/* Chart count */}
+        {dashControls && (
+          <ChartCountSelector
+            count={dashControls.chartCount}
+            onChange={dashControls.onCountChange}
+          />
+        )}
 
-            <div style={S.divider} />
+        <div style={S.divider} />
 
-            {/* Global timeframe */}
-            {dashControls && (
-              <GlobalTimeframeSelector
-                activeInterval={dashControls.globalInterval}
-                onChange={dashControls.onGlobalTf}
-              />
-            )}
+        {/* Global timeframe */}
+        {dashControls && (
+          <GlobalTimeframeSelector
+            activeInterval={dashControls.globalInterval}
+            onChange={dashControls.onGlobalTf}
+          />
+        )}
 
-            <div style={S.spacer} />
+        <div style={S.divider} />
 
-            {/* Keyboard shortcut hint */}
-            <span style={S.hint}>1–{dashControls?.chartCount ?? 4} focus · ←→ TF · Esc</span>
-
-            <div style={S.divider} />
-
-            {/* Stats bar toggle */}
-            <ToggleButton
-              label="Stats"
-              icon={showStats ? '▲' : '▼'}
-              active={showStats}
-              onClick={() => setShowStats(v => !v)}
-              title={showStats ? 'Hide stats bar' : 'Show stats bar'}
-            />
-
-            {/* Sidebar toggle */}
-            <ToggleButton
-              label="Sidebar"
-              icon={showSidebar ? '▐' : '▏'}
-              active={showSidebar}
-              onClick={() => setShowSidebar(v => !v)}
-              title={showSidebar ? 'Hide sidebar' : 'Show sidebar'}
-            />
-
-            <div style={S.divider} />
-
-            {/* WS status */}
-            <WsStatus />
-
-            <div style={S.divider} />
-
-            {/* Reset Layout button */}
+        {/* ── MA indicator toggles ─────────────────────────────────── */}
+        {(config.indicators ?? []).map(ind => {
+          const key    = `${ind.type}${ind.period}`
+          const active = indicatorToggles[key] ?? ind.enabled
+          return (
             <button
-              onClick={resetLayout}
+              key={key}
               style={{
                 ...S.toggleBtn,
-                padding: '3px 9px',
+                ...(active ? { borderColor: ind.color, color: ind.color } : {}),
               }}
-              title="Clear layout and reset to defaults"
+              onClick={() => toggleIndicator(key)}
+              title={`Toggle ${ind.name}`}
             >
-              ⟲ Reset
+              <span style={{ ...S.indDot, background: active ? ind.color : '#5a5a6e' }} />
+              {ind.name}
             </button>
+          )
+        })}
 
-            <div style={S.divider} />
+        <div style={S.spacer} />
 
-            {/* Help button */}
-            <button
-              onClick={() => setShowHelp(!showHelp)}
-              style={{
-                ...S.toggleBtn,
-                padding: '3px 9px',
-              }}
-              title="Show keyboard shortcuts (press ? anytime)"
-            >
-              ?
-            </button>
-          </header>
+        {/* Keyboard hint — hide on mobile to save space */}
+        {!isMobile && (
+          <span style={S.hint}>1–{dashControls?.chartCount ?? 4} focus · ←→ TF · Esc</span>
+        )}
 
-      {/* ── Body ───────────────────────────────────────────────── */}
+        {!isMobile && <div style={S.divider} />}
+
+        {/* Stats toggle */}
+        <ToggleButton
+          label="Stats"
+          icon={effectiveShowStats ? '▲' : '▼'}
+          active={effectiveShowStats}
+          onClick={() => isMobile ? setMobileStats(v => !v) : setShowStats(v => !v)}
+          title={effectiveShowStats ? 'Hide stats bar' : 'Show stats bar'}
+        />
+
+        {/* Sidebar toggle */}
+        <ToggleButton
+          label="Sidebar"
+          icon={effectiveShowSidebar ? '▐' : '▏'}
+          active={effectiveShowSidebar}
+          onClick={() => isMobile ? setMobileSidebar(v => !v) : setShowSidebar(v => !v)}
+          title={effectiveShowSidebar ? 'Hide sidebar' : 'Show sidebar'}
+        />
+
+        {/* Mobile column toggle — only shown on mobile */}
+        {isMobile && (
+          <button
+            style={{ ...S.toggleBtn, ...S.toggleBtnOn }}
+            onClick={() => setMobileColumns(c => c === 1 ? 2 : 1)}
+            title={`Switch to ${mobileColumns === 1 ? '2' : '1'} column layout`}
+          >
+            {mobileColumns === 1 ? '1 col' : '2 col'}
+          </button>
+        )}
+
+        <div style={S.divider} />
+
+        {/* WS status */}
+        <WsStatus />
+
+        <div style={S.divider} />
+
+        {/* Reset */}
+        <button
+          onClick={resetLayout}
+          style={{ ...S.toggleBtn, padding: '3px 9px' }}
+          title="Clear layout and reset to defaults"
+        >
+          ⟲ Reset
+        </button>
+
+        <div style={S.divider} />
+
+        {/* Help */}
+        <button
+          onClick={() => setShowHelp(v => !v)}
+          style={{ ...S.toggleBtn, padding: '3px 9px' }}
+          title="Show keyboard shortcuts (press ? anytime)"
+        >
+          ?
+        </button>
+
+      </header>
+
+      {/* ── Body ─────────────────────────────────────────────────────── */}
       <div style={S.body}>
-        <Dashboard showStats={showStats} showSidebar={showSidebar} />
+        <Dashboard
+          showStats={effectiveShowStats}
+          showSidebar={effectiveShowSidebar}
+          columns={effectiveColumns}
+          activeIndicators={activeIndicators}
+        />
       </div>
 
     </div>

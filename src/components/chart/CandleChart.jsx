@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createChart, CrosshairMode } from 'lightweight-charts'
 import { toOhlc, toVolume } from '../../utils/candleAdapter'
+import { computeMA } from '../../utils/indicators'
 
 const CHART_OPTIONS = {
   layout: {
@@ -20,12 +21,13 @@ const CHART_OPTIONS = {
     borderColor: '#2e2e38',
   },
   timeScale: {
-    borderColor: '#2e2e38',
-    timeVisible: true,
+    borderColor:    '#2e2e38',
+    timeVisible:    true,
     secondsVisible: false,
+    rightOffset:    5,   // empty bars to the right of last candle
   },
   handleScroll: true,
-  handleScale: true,
+  handleScale:  true,
 }
 
 const CANDLE_SERIES_OPTIONS = {
@@ -38,8 +40,8 @@ const CANDLE_SERIES_OPTIONS = {
 }
 
 const VOLUME_SERIES_OPTIONS = {
-  priceFormat:   { type: 'volume' },
-  priceScaleId:  'volume',
+  priceFormat:  { type: 'volume' },
+  priceScaleId: 'volume',
 }
 
 const VOLUME_SCALE_OPTIONS = {
@@ -48,16 +50,21 @@ const VOLUME_SCALE_OPTIONS = {
 }
 
 /**
- * Imperative lightweight-charts wrapper with candlestick + volume histogram.
- * - Chart is created once on mount.
- * - candles change → series.setData() (no chart recreation).
- * - Live WS ticks → registerUpdateCallback (zero React re-renders).
+ * Imperative lightweight-charts wrapper: candlestick + volume + optional MA overlays.
+ *
+ * Props:
+ *   candles               — adapted candle array { time, open, high, low, close, volume, volColor }
+ *   registerUpdateCallback — fn(cb) — called with live WS tick handler (zero re-renders)
+ *   indicators            — array of active indicator configs { type, period, color, name }
+ *   rightOffset           — override for timeScale.rightOffset (default 5)
  */
-export default function CandleChart({ candles, registerUpdateCallback }) {
-  const containerRef = useRef(null)
-  const chartRef     = useRef(null)
-  const candleRef    = useRef(null)  // candlestick series
-  const volumeRef    = useRef(null)  // volume histogram series
+export default function CandleChart({ candles, registerUpdateCallback, indicators, rightOffset }) {
+  const containerRef  = useRef(null)
+  const chartRef      = useRef(null)
+  const candleRef     = useRef(null)
+  const volumeRef     = useRef(null)
+  const localCandlesRef = useRef([])   // local copy for MA recomputation on live ticks
+  const maSeriesMap   = useRef({})     // keyed by `${type}${period}` → { series, type, period, color }
 
   // ── Create chart once on mount ──────────────────────────────────────
   useEffect(() => {
@@ -66,12 +73,15 @@ export default function CandleChart({ candles, registerUpdateCallback }) {
 
     const chart = createChart(container, {
       ...CHART_OPTIONS,
+      timeScale: {
+        ...CHART_OPTIONS.timeScale,
+        rightOffset: rightOffset ?? 5,
+      },
       width:  container.clientWidth,
       height: container.clientHeight,
     })
 
     const candleSeries = chart.addCandlestickSeries(CANDLE_SERIES_OPTIONS)
-
     const volumeSeries = chart.addHistogramSeries(VOLUME_SERIES_OPTIONS)
     chart.priceScale('volume').applyOptions(VOLUME_SCALE_OPTIONS)
 
@@ -79,7 +89,6 @@ export default function CandleChart({ candles, registerUpdateCallback }) {
     candleRef.current = candleSeries
     volumeRef.current = volumeSeries
 
-    // Responsive resize
     const ro = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect
       chart.applyOptions({ width, height })
@@ -92,24 +101,87 @@ export default function CandleChart({ candles, registerUpdateCallback }) {
       chartRef.current  = null
       candleRef.current = null
       volumeRef.current = null
+      maSeriesMap.current = {}
     }
   }, []) // intentionally empty — chart created once
 
-  // ── Register imperative update callback for WS live ticks ───────────
+  // ── Sync MA line series when indicators prop changes ─────────────────
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart) return
+
+    const currentKeys = new Set(Object.keys(maSeriesMap.current))
+    const newKeys     = new Set((indicators ?? []).map(ind => `${ind.type}${ind.period}`))
+
+    // Remove series no longer in indicators
+    currentKeys.forEach(key => {
+      if (!newKeys.has(key)) {
+        try { chart.removeSeries(maSeriesMap.current[key].series) } catch {}
+        delete maSeriesMap.current[key]
+      }
+    })
+
+    // Add series for new indicators
+    ;(indicators ?? []).forEach(ind => {
+      const key = `${ind.type}${ind.period}`
+      if (maSeriesMap.current[key]) return  // already exists
+
+      const series = chart.addLineSeries({
+        color:             ind.color,
+        lineWidth:         1,
+        priceLineVisible:  false,
+        lastValueVisible:  false,
+        crosshairMarkerVisible: false,
+      })
+
+      maSeriesMap.current[key] = { series, type: ind.type, period: ind.period, color: ind.color }
+
+      // Populate with existing candle data if available
+      if (localCandlesRef.current.length) {
+        const maData = computeMA(localCandlesRef.current, ind.type, ind.period)
+        if (maData.length) series.setData(maData)
+      }
+    })
+  }, [indicators])
+
+  // ── Register imperative update callback for live WS ticks ───────────
   useEffect(() => {
     if (!registerUpdateCallback) return
     registerUpdateCallback((candle) => {
       candleRef.current?.update(toOhlc(candle))
       volumeRef.current?.update(toVolume(candle))
+
+      // Update last MA point for each active series
+      const allCandles = localCandlesRef.current
+      if (!allCandles.length) return
+
+      // Apply live close price to last candle (for accurate MA)
+      const liveClose = parseFloat(candle.c)
+      const updated = allCandles.slice()
+      updated[updated.length - 1] = { ...updated[updated.length - 1], close: liveClose }
+
+      Object.values(maSeriesMap.current).forEach(({ series, type, period }) => {
+        const maData = computeMA(updated, type, period)
+        if (maData.length) series.update(maData[maData.length - 1])
+      })
     })
   }, [registerUpdateCallback])
 
-  // ── Reload all data when symbol/interval changes ─────────────────────
+  // ── Reload all data when candles change (symbol / interval change) ──
   useEffect(() => {
     if (!candleRef.current || !candles?.length) return
+
+    localCandlesRef.current = candles
+
     candleRef.current.setData(candles.map(toOhlc))
     volumeRef.current?.setData(candles.map(toVolume))
     chartRef.current?.timeScale().fitContent()
+
+    // Recompute all MA series
+    Object.values(maSeriesMap.current).forEach(({ series, type, period }) => {
+      const maData = computeMA(candles, type, period)
+      if (maData.length) series.setData(maData)
+    })
   }, [candles])
 
   return (

@@ -16,7 +16,7 @@ const GRID_CONFIGS = {
   8: { gridTemplateColumns: '1fr 1fr 1fr 1fr',       gridTemplateRows: '1fr 1fr' },
 }
 
-export default function ChartGrid({ panels, focusedPanel, onPanelChange, onFocus }) {
+export default function ChartGrid({ panels, focusedPanel, onPanelChange, onFocus, columns, activeIndicators }) {
   const count  = panels.length
   const config = GRID_CONFIGS[count] ?? GRID_CONFIGS[4]
 
@@ -26,6 +26,8 @@ export default function ChartGrid({ panels, focusedPanel, onPanelChange, onFocus
     flex: 1,
     minHeight: 0,
     ...config,
+    // Mobile override — 1 or 2 columns
+    ...(columns != null ? { gridTemplateColumns: `repeat(${columns}, 1fr)` } : {}),
   }
 
   return (
@@ -40,6 +42,7 @@ export default function ChartGrid({ panels, focusedPanel, onPanelChange, onFocus
           onSymbolChange={(sym) => onPanelChange(idx, { symbol: sym })}
           onIntervalChange={(iv)  => onPanelChange(idx, { interval: iv })}
           onFocus={() => onFocus(idx)}
+          activeIndicators={activeIndicators}
         />
       ))}
     </div>

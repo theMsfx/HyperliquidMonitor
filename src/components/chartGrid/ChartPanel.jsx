@@ -1,5 +1,6 @@
 import { useMarket } from '../../context/MarketContext'
 import { useLivePrice } from '../../context/PriceContext'
+import { useConfig } from '../../context/ConfigContext'
 import { useCandleData } from '../../hooks/useCandleData'
 import CandleChart from '../chart/CandleChart'
 import ChartSkeleton from '../chart/ChartSkeleton'
@@ -110,8 +111,10 @@ export default function ChartPanel({
   onSymbolChange,
   onIntervalChange,
   onFocus,
+  activeIndicators,
 }) {
   const { marketData } = useMarket()
+  const { config } = useConfig()
   const livePrice = useLivePrice(symbol)
   const { candles, isLoading, error, registerUpdateCallback } = useCandleData(symbol, interval)
 
@@ -198,11 +201,16 @@ export default function ChartPanel({
           <div style={styles.errorOverlay}>
             <span style={styles.errorIcon}>⚠</span>
             <span style={styles.errorText}>No data available</span>
-            <span style={styles.errorSub}>{displayLabel(symbol)} / {interval}</span>
+            <span style={styles.errorSub}>{symbol} / {interval}</span>
           </div>
         )}
 
-        <CandleChart candles={candles} registerUpdateCallback={registerUpdateCallback} />
+        <CandleChart
+          candles={candles}
+          registerUpdateCallback={registerUpdateCallback}
+          indicators={activeIndicators}
+          rightOffset={config.chartRightOffset ?? 5}
+        />
       </div>
     </div>
   )
