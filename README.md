@@ -1,198 +1,140 @@
 # HyperliquidMonitor
 
-A real-time professional trading dashboard for Hyperliquid perpetuals — 2 to 8 configurable candlestick charts, live market data, sortable market table, top movers, funding history, correlation matrix, and price alerts.
+real-time trading dashboard for hyperliquid perpetuals. 4-8 independent charts, live prices, keyboard shortcuts, dark mode.
+
+**supported deployment targets:**
+- windows 11 (dev only)
+- raspberry pi 3b+ (docker)
+- linux debian 12 + nginx (static)
+- linux debian 12 + docker
 
 ---
 
-## Prerequisites
+## quick start
 
-- **Node.js 18+** — [Download](https://nodejs.org/)
-- **npm 9+** (bundled with Node.js)
-- Internet access (connects to Hyperliquid public API — no key required)
-
----
-
-## Installation
+### development (windows 11 / macos / linux)
 
 ```bash
-cd "HyperliquidMonitor"
+git clone https://github.com/theMsfx/HyperliquidMonitor.git
+cd HyperliquidMonitor
 npm install
-npm run dev          # http://localhost:5173
+npm run dev
 ```
+
+open http://localhost:5173 in browser.
+
+**keyboard:**
+- `1-8` → focus chart
+- `←→` → change timeframe (when chart focused)
+- `?` → help modal
+- `esc` → unfocus all
+
+### production deployment
+
+see [DEPLOY.md](DEPLOY.md) for:
+- raspberry pi 3b+ (docker)
+- debian 12 + nginx (recommended)
+- debian 12 + docker
+
+or [DEPLOY_QUICK.md](DEPLOY_QUICK.md) for copy-paste commands.
+
+---
+
+## features
+
+- **4-8 charts** — configurable in config.json
+- **live prices** — websocket from hyperliquid api
+- **macro symbols** — xyz:sp500, cash:wti, xyz:gold, etc.
+- **keyboard control** — focus charts, change timeframes, shortcuts
+- **password optional** — set in config.json
+- **stats bar** — 24h change, volume, funding rate
+- **help modal** — press `?` to see all shortcuts
+- **responsive** — desktop & tablet
+
+---
+
+## configuration
+
+edit `src/config.json` to customize:
+
+```json
+{
+  "password": null,
+  "symbols": [
+    { "id": "BTC", "label": "BTC" },
+    { "id": "xyz:SP500", "label": "SP500" },
+    { "id": "cash:WTI", "label": "WTI" }
+  ],
+  "chartCount": 4,
+  "timeframes": ["1m", "5m", "15m", "1h", "4h", "1D"],
+  "defaultTimeframe": "15m",
+  "version": "1.0.0"
+}
+```
+
+**on production server:** edit config.json, reload browser. no rebuild needed.
+
+---
+
+## build
 
 ```bash
-npm run build        # production build → dist/
-npm run preview      # serve production build locally
+npm run build
 ```
 
----
-
-## Header Controls
-
-```
-◈ HyperliquidMonitor | Charts [4 ▾] | All: 1m 5m [15m] 1h 4h 1D |  1–4 focus ←→ TF Esc | Stats ▲ | Sidebar ▐ | ● connected
-```
-
-| Control | Function |
-|---|---|
-| **Charts `[N ▾]`** | Switch between 2 / 4 / 6 / 8 chart panels. Grid adapts automatically. Existing panel settings are preserved when expanding. |
-| **All `1m … 1D`** | Set all chart panels to the same timeframe at once. Button highlights only when all panels share the same TF (dim = mixed). |
-| **Stats `▲ / ▼`** | Show / hide the stats bar. Persisted across sessions. |
-| **Sidebar `▐ / ▏`** | Show / hide the right panel. Persisted across sessions. |
-| **`● connected`** | WebSocket status: green = live, amber = reconnecting, red = offline. |
+outputs `dist/` folder with static files. deploy to nginx or docker.
 
 ---
 
-## Keyboard Shortcuts
+## architecture
 
-| Key | Action |
-|---|---|
-| `1` … `N` | Focus / unfocus panel N (N = current chart count) |
-| `←` `→` | Change timeframe on the focused panel |
-| `Esc` | Clear panel focus |
+- **frontend:** react + vite (spa)
+- **charts:** lightweight-charts (tradingview oss)
+- **api:** websocket direct to hyperliquid (public)
+- **deployment:** static assets + nginx or docker
 
----
-
-## Chart Layouts
-
-| Count | Grid |
-|---|---|
-| **2** | 2 columns × 1 row |
-| **4** | 2 columns × 2 rows (default) |
-| **6** | 3 columns × 2 rows |
-| **8** | 4 columns × 2 rows |
+no node runtime needed in production (static only).
 
 ---
 
-## Features by Phase
+## docs
 
-### Phase 1–3 — Core Charts
-- Candlestick + volume histogram per panel (TradingView lightweight-charts)
-- Per-panel symbol selector (searchable, full Hyperliquid coin list)
-- Per-panel timeframe selector (1m / 5m / 15m / 1h / 4h / 1D)
-- Live prices via WebSocket allMids (~1s)
-- 24h Δ% in chart header
-- Loading skeletons + error states
-- localStorage persistence (symbols, intervals, count, toggles)
-
-### Phase 2 — Market Overview
-- **Stats bar** — live price, 24h Δ%, volume, funding, OI per displayed symbol
-- **Market table** — all Hyperliquid perps, sortable by any column
-- **Funding badges** — gray → amber (≥0.05%) → red/green (≥0.10%)
-
-### Phase 3 — Polish
-- Volume sub-chart (direction-coloured bars)
-- Animated loading skeleton
-- localStorage persistence across sessions
-- Keyboard shortcuts with panel focus highlight
-
-### Phase 4 — Advanced Tools
-- **OI + Funding stats row** in each chart panel header
-- **Price alerts** (🔔 per panel) — above/below triggers → browser notification + localStorage
-- **Top Movers tab** — live top-5 gainers + top-5 losers
-- **Funding History tab** — 30-day lightweight-charts line chart per symbol
-- **Correlation tab** — 60-day Pearson correlation heatmap (up to 6 symbols)
-
-### Phase 5 — Dashboard Controls (current)
-- Chart count dropdown (2/4/6/8)
-- Global timeframe setter
-- Stats bar + sidebar independent toggles
-- Adaptive grid for all counts
+- [DEPLOY.md](DEPLOY.md) — full deployment guide (windows, pi, debian, docker)
+- [DEPLOY_QUICK.md](DEPLOY_QUICK.md) — quick reference
+- [CLAUDE.md](CLAUDE.md) — project context & architecture
+- [PRD.md](PRD.md) — product requirements & roadmap
 
 ---
 
-## Default Symbols
+## troubleshooting
 
-| Panel | Symbol ID | Display |
-|---|---|---|
-| 1 | `BTC` | BTC |
-| 2 | `cash:WTI` | WTI Oil |
-| 3 | `xyz:SPX` | SPX |
-| 4 | `xyz:XYZ100` | XYZ100 |
-| 5 | `ETH` | ETH |
-| 6 | `SOL` | SOL |
-| 7 | `AVAX` | AVAX |
-| 8 | `LINK` | LINK |
+**charts blank?**
+- check browser console (F12) for errors
+- verify websocket connected (look for green dot in header)
+- check hyperliquid api reachable
 
-Unknown symbols fall back to `ETH`. All selections are saved to `localStorage`.
+**config.json not loading?**
+- `curl http://localhost:8051/config.json` — should return json
+- check file exists and is valid json
 
----
+**password not working?**
+- verify config.json syntax (use `jq`)
+- restart app after config change
 
-## Project Structure
-
-```
-src/
-├── api/
-│   ├── hyperliquid.js              # REST client
-│   └── websocket.js                # Singleton WS manager
-├── components/
-│   ├── alerts/AlertBell.jsx        # Per-panel 🔔 price alert popover
-│   ├── chart/
-│   │   ├── CandleChart.jsx         # Candlestick + volume histogram
-│   │   └── ChartSkeleton.jsx       # Loading animation
-│   ├── chartGrid/
-│   │   ├── ChartGrid.jsx           # Adaptive grid (2/4/6/8)
-│   │   └── ChartPanel.jsx          # Panel: header, OI/funding stats, chart
-│   ├── controls/
-│   │   ├── SymbolSelector.jsx
-│   │   └── TimeframeSelector.jsx
-│   ├── correlation/CorrelationMatrix.jsx
-│   ├── funding/FundingChart.jsx
-│   ├── layout/
-│   │   ├── ChartCountSelector.jsx  # 2/4/6/8 dropdown
-│   │   └── GlobalTimeframeSelector.jsx
-│   ├── marketTable/
-│   │   ├── MarketTable.jsx
-│   │   ├── MarketTableRow.jsx
-│   │   └── FundingBadge.jsx
-│   ├── rightPanel/RightPanel.jsx   # Tabbed sidebar
-│   ├── statsBar/StatsBar.jsx
-│   └── topMovers/TopMovers.jsx
-├── constants/
-│   ├── defaultSymbols.js           # 8 default symbols + counts
-│   └── intervals.js
-├── context/
-│   ├── MarketContext.jsx
-│   └── PriceContext.jsx
-├── hooks/
-│   ├── useCandleData.js
-│   ├── useKeyboardShortcuts.js
-│   ├── useLocalStorage.js
-│   └── usePriceAlerts.js
-└── utils/
-    ├── candleAdapter.js
-    └── formatters.js
-```
+for more, see [DEPLOY.md](DEPLOY.md) troubleshooting section.
 
 ---
 
-## Roadmap (Phase 6 suggestions)
+## tech stack
 
-See `PRD.md` → "Proposed Phase 6" for the full list. Highlights:
-
-| Feature | Trader Value |
-|---|---|
-| **Order Book (L2 Depth)** | Spot walls, thin books, spoofing — #1 entry/exit tool |
-| **Trades Tape** | Read market aggression; large prints precede moves |
-| **CVD (Cumulative Volume Delta)** | Divergences flag exhaustion and manipulation |
-| **VWAP + Bands** | Institutional reference — where smart money benchmarks |
-| **Liquidation Level Estimator** | Know where cascades happen before they do |
-| **Multi-TF Summary Row** | Instant trend alignment check across 1h/4h/1D/1W |
-| **Watchlist** | Click-to-load into focused panel |
-| **Session P&L Tracker** | Paper trade with live prices, review mistakes intraday |
-| **ATR Regime Badge** | Vol regime drives position sizing and stop placement |
-| **Funding Heatmap** | All coins, all time buckets — spot squeeze candidates |
+- react 19 + vite
+- tailwindcss v4 (dark theme)
+- lightweight-charts (candlestick charts)
+- websocket (live prices)
+- docker (optional)
 
 ---
 
-## API
+## license
 
-- REST: `https://api.hyperliquid.xyz/info`
-- WebSocket: `wss://api.hyperliquid.xyz/ws`
-- No authentication required.
-
-## Tech Stack
-
-- [React 18](https://react.dev/) + [Vite 5](https://vitejs.dev/)
-- [lightweight-charts v4](https://tradingview.github.io/lightweight-charts/) by TradingView
-- Vanilla CSS — no CSS framework, minimal bundle
+private. hyperliquid api is public (no auth required).

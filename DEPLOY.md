@@ -1,319 +1,345 @@
-# Deploy to Linux Web Server
+# deployment guide
 
-Run app permanently on Linux. Three options: nginx + static build, PM2, Docker.
+hyperliquidmonitor runs on 4 target platforms. pick your setup below.
 
-## Option 1: Nginx (Recommended for Static)
+---
 
-Fast, lightweight. Best if config rarely changes.
+## windows 11 — local development & testing
 
-### 1. Build on Local Machine
+### setup
+
+```bash
+git clone https://github.com/theMsfx/HyperliquidMonitor.git
+cd HyperliquidMonitor
+npm install
+npm run dev
+```
+
+open `http://localhost:5173` in browser.
+
+### build for production
 
 ```bash
 npm run build
 ```
 
-Outputs `dist/` folder with static files.
+outputs `dist/` folder. deploy to linux server or use docker.
 
-### 2. Copy to Server
+### notes
+
+- wsl2 (windows subsystem for linux) recommended for better performance
+- can't run as persistent service on windows 11 without wsl2/docker
+- dev server hot-reloads on file changes
+
+---
+
+## raspberry pi 3 — docker (recommended)
+
+raspberry pi 3 specs: 1gb ram, 4 cores. tight but works with docker.
+
+### prerequisites
 
 ```bash
-scp -r dist/ user@server.com:/var/www/HyperliquidMonitor/
-scp src/config.json user@server.com:/var/www/HyperliquidMonitor/config.json
+sudo apt-get update && sudo apt-get upgrade -y
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER
+newgrp docker
 ```
 
-### 3. Configure Nginx
+### deploy
 
-SSH into server, create `/etc/nginx/sites-available/HyperliquidMonitor`:
+```bash
+git clone https://github.com/theMsfx/HyperliquidMonitor.git
+cd HyperliquidMonitor
+docker-compose up -d
+```
+
+app runs at `http://raspberry-ip:8051`
+
+### manage
+
+```bash
+docker-compose logs -f              # view logs
+docker-compose restart              # restart app
+docker-compose stop                 # stop
+docker-compose down                 # remove
+```
+
+### edit config
+
+```bash
+nano src/config.json
+docker-compose restart
+```
+
+### notes
+
+- build is slow on pi (5-10min). do it once, reuse image
+- resource limits in docker-compose.yml prevent oom crashes
+- if low on disk space: `docker system prune -a`
+
+---
+
+## linux debian 12 + nginx — static build (fast & light)
+
+best for production. no node runtime needed, pure static assets + nginx.
+
+### 1. build locally (windows 11 or macos)
+
+```bash
+npm run build
+```
+
+### 2. prepare server
+
+```bash
+ssh user@your-server
+sudo apt-get update
+sudo apt-get install -y nginx
+sudo mkdir -p /var/www/HyperliquidMonitor
+```
+
+### 3. copy files
+
+from local machine:
+
+```bash
+scp -r dist/* user@your-server:/var/www/HyperliquidMonitor/
+scp src/config.json user@your-server:/var/www/HyperliquidMonitor/
+```
+
+### 4. nginx config
+
+on server, edit `/etc/nginx/sites-available/HyperliquidMonitor`:
 
 ```nginx
 server {
     listen 8051;
-    server_name yourdomain.com;
+    server_name your-domain.com;
 
     root /var/www/HyperliquidMonitor;
     index index.html;
 
-    # SPA routing — all routes → index.html
+    # spa routing
     location / {
         try_files $uri /index.html;
     }
 
-    # config.json endpoint
+    # config.json always fresh
     location = /config.json {
         add_header Content-Type application/json;
-        try_files /config.json =404;
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
     }
 
-    # Cache-busting for assets
-    location ~* \.(js|css|png|jpg|svg)$ {
+    # cache assets 1 year
+    location ~* \.(js|css|png|jpg|svg|woff|woff2)$ {
         expires 1y;
         add_header Cache-Control "public, immutable";
     }
 }
 ```
 
-Enable site:
+### 5. enable & start
+
 ```bash
 sudo ln -s /etc/nginx/sites-available/HyperliquidMonitor /etc/nginx/sites-enabled/
+sudo rm /etc/nginx/sites-enabled/default
 sudo nginx -t
 sudo systemctl restart nginx
+sudo systemctl enable nginx
 ```
 
-### 4. Update config.json on Server
+app runs at `http://your-server:8051`
 
-SSH in and edit:
+### 6. edit config
+
 ```bash
 nano /var/www/HyperliquidMonitor/config.json
 ```
 
-Reload browser — no rebuild needed.
+reload browser. no rebuild needed.
 
-## Option 2: PM2 (Node Server + Auto-Restart)
-
-Runs a Node server. Auto-restarts on crash/reboot.
-
-### 1. Build Locally
+### monitoring
 
 ```bash
+tail -f /var/log/nginx/error.log
+tail -f /var/log/nginx/access.log
+```
+
+### update app
+
+```bash
+# locally
 npm run build
+
+# copy new build
+scp -r dist/* user@your-server:/var/www/HyperliquidMonitor/
+
+# no nginx restart needed for static files
 ```
 
-### 2. Create Express Server
+---
 
-On server, create `server.js`:
+## linux debian 12 + docker — easy deployment
 
-```javascript
-import express from 'express'
-import fs from 'fs'
-import path from 'path'
-import { fileURLToPath } from 'url'
+docker handles builds, dependencies, and updates. pick this if you prefer simplicity.
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const app = express()
-
-app.use(express.static(path.join(__dirname, 'dist')))
-
-// config.json endpoint
-app.get('/config.json', (req, res) => {
-  const cfgPath = path.join(__dirname, 'config.json')
-  res.setHeader('Content-Type', 'application/json')
-  res.sendFile(cfgPath, err => {
-    if (err) res.status(404).json({ error: 'config not found' })
-  })
-})
-
-// SPA routing
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dist', 'index.html'))
-})
-
-app.listen(8051, () => console.log('Server running on :8051'))
-```
-
-### 3. Install PM2
+### prerequisites
 
 ```bash
-sudo npm install -g pm2
+ssh user@your-server
+sudo apt-get update
+sudo apt-get install -y docker.io docker-compose
+sudo usermod -aG docker $USER
+exit
+ssh user@your-server  # reconnect
 ```
 
-### 4. Start App with PM2
+### deploy
 
 ```bash
-pm2 start server.js --name HyperliquidMonitor
-pm2 save
-pm2 startup
+git clone https://github.com/theMsfx/HyperliquidMonitor.git
+cd HyperliquidMonitor
+docker-compose up -d
 ```
 
-Auto-starts on reboot.
+app runs at `http://your-server:8051`
 
-### 5. Proxy via Nginx
-
-```nginx
-server {
-    listen 8051;
-    server_name yourdomain.com;
-
-    location / {
-        proxy_pass http://localhost:8051;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
-    }
-}
-```
-
-### Monitor/Control
+### manage
 
 ```bash
-pm2 list                 # Show status
-pm2 logs HyperliquidMonitor     # View logs
-pm2 restart HyperliquidMonitor  # Restart
-pm2 stop HyperliquidMonitor     # Stop
+docker-compose logs -f              # view real-time logs
+docker-compose ps                   # status
+docker-compose restart              # restart app
+docker-compose stop                 # stop
+docker-compose down                 # remove container, keep image
 ```
 
-## Option 3: Docker (Portable, Easy Deploy)
-
-Best if server has Docker. Includes Nginx + app bundled.
-
-### 1. Create Dockerfile
-
-In project root:
-
-```dockerfile
-FROM node:18-alpine as build
-WORKDIR /app
-COPY package*.json ./
-RUN npm install
-COPY . .
-RUN npm run build
-
-FROM nginx:alpine
-COPY --from=build /app/dist /usr/share/nginx/html
-COPY --from=build /app/src/config.json /usr/share/nginx/html/config.json
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 8051
-CMD ["nginx", "-g", "daemon off;"]
-```
-
-### 2. Create nginx.conf
-
-```nginx
-server {
-    listen 8051;
-    root /usr/share/nginx/html;
-    index index.html;
-
-    location / {
-        try_files $uri /index.html;
-    }
-
-    location = /config.json {
-        add_header Content-Type application/json;
-        try_files /config.json =404;
-    }
-
-    location ~* \.(js|css|png|jpg|svg)$ {
-        expires 1y;
-    }
-}
-```
-
-### 3. Build Image
+### edit config
 
 ```bash
-docker build -t HyperliquidMonitor .
+nano src/config.json
+docker-compose restart
 ```
 
-### 4. Run Container
+### update app
 
 ```bash
-docker run -d \
-  --name HyperliquidMonitor \
-  -p 8051:8051 \
-  -v /path/to/config.json:/usr/share/nginx/html/config.json \
-  HyperliquidMonitor
+git pull origin main
+docker-compose up -d --build
 ```
 
-Auto-restarts on crash/reboot (add `--restart always`).
+rebuilds image and restarts.
 
-## HTTPS / SSL
-
-### With Certbot (Let's Encrypt)
+### monitoring
 
 ```bash
-sudo apt-get install certbot python3-certbot-nginx
-sudo certbot certonly --nginx -d yourdomain.com
+docker stats                        # resource usage
+docker-compose logs -f              # follow logs
 ```
 
-Update Nginx config:
+---
 
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name yourdomain.com;
-    
-    ssl_certificate /etc/letsencrypt/live/yourdomain.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
-    
-    # ... rest of config
-}
+## firewall & https
 
-server {
-    listen 8051;
-    server_name yourdomain.com;
-    return 301 https://$server_name$request_uri;
-}
-```
+### open port 8051
 
-Auto-renew:
-```bash
-sudo systemctl enable certbot.timer
-sudo systemctl start certbot.timer
-```
-
-## Config Updates
-
-All options: SSH and edit `/path/to/config.json`, reload browser.
-
-```bash
-ssh user@server.com
-nano /var/www/HyperliquidMonitor/config.json
-# or
-nano /path/to/docker/config.json
-```
-
-Changes apply immediately (browser only caches 1 hour).
-
-## Firewall
-
-Open ports (Ubuntu):
 ```bash
 sudo ufw allow 8051/tcp
 sudo ufw allow 443/tcp
 sudo ufw enable
 ```
 
-## Monitoring
+### https with let's encrypt (optional)
 
-### PM2 Monitoring
 ```bash
-pm2 monit
+sudo apt-get install -y certbot python3-certbot-nginx
+sudo certbot certonly --nginx -d your-domain.com
 ```
 
-### Nginx Logs
+update nginx config to use cert:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name your-domain.com;
+    
+    ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/your-domain.com/privkey.pem;
+    
+    # ... rest of config above ...
+}
+
+# redirect http to https
+server {
+    listen 8051;
+    server_name your-domain.com;
+    return 301 https://$server_name$request_uri;
+}
+```
+
+auto-renew certs:
+
 ```bash
-tail -f /var/log/nginx/access.log
+sudo systemctl enable certbot.timer
+sudo systemctl start certbot.timer
+```
+
+---
+
+## troubleshooting
+
+**port 8051 in use?**
+```bash
+sudo lsof -i :8051
+sudo kill -9 <PID>
+```
+
+**nginx config error?**
+```bash
+sudo nginx -t
+sudo systemctl status nginx
 tail -f /var/log/nginx/error.log
 ```
 
-### Docker Logs
+**docker won't start?**
 ```bash
-docker logs -f HyperliquidMonitor
+docker-compose logs -f
+docker system prune -a  # clean up old images
+docker-compose up -d --build  # rebuild
 ```
 
-## Quick Checklist
+**config.json not loading?**
+```bash
+curl -i http://localhost:8051/config.json
+# check 200 response and Content-Type: application/json
+```
 
-- [ ] Build: `npm run build`
-- [ ] Copy dist/ to server
-- [ ] Configure web server (nginx/PM2/Docker)
-- [ ] Test: `curl http://localhost/` → shows app
-- [ ] Add HTTPS (certbot)
-- [ ] Edit config.json for password/symbols
-- [ ] Test password auth in browser
-- [ ] Setup monitoring/alerts
+**app loads but charts blank?**
+- check browser console (F12) for errors
+- verify hyperliquid api reachable: ping api.hyperliquid.xyz
+- check websocket: look for `wss://api.hyperliquid.xyz/ws` in network tab
 
-## Troubleshooting
+---
 
-**App won't load** → Check nginx/PM2 logs, verify dist/ exists
-**Config.json 404** → Ensure file copied to server, nginx config correct
-**Password not working** → Verify config.json syntax (valid JSON)
-**Can't edit config** → Check file permissions: `chmod 644 config.json`
+## comparing platforms
 
-## Recommended: Option 1 (Nginx)
+| platform | setup time | maintenance | cost | notes |
+|----------|-----------|-------------|------|-------|
+| **windows 11** | 5min | none | free | dev only, not persistent |
+| **raspberry pi 3** | 15min | low | $40 | docker only, slow build |
+| **debian 12 + nginx** | 10min | very low | $5-10/mo | recommended for production |
+| **debian 12 + docker** | 10min | low | $5-10/mo | easier updates, slightly more overhead |
 
-- Simplest setup
-- Fastest (static files)
-- Lowest resource usage
-- No extra services to maintain
+**recommended production setup:**
+- debian 12 + nginx (fastest, minimal dependencies)
+- or debian 12 + docker (if you deploy multiple apps)
+
+---
+
+## next: ci/cd
+
+automate deploys with github actions:
+- on git push, build & test
+- deploy to server automatically
+- see github actions docs for example workflows
