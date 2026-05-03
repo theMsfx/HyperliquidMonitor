@@ -20,6 +20,15 @@ export function PriceProvider({ children }) {
     // data is { [coin]: "price_string" }
     Object.assign(pricesRef.current, data)
 
+    // Log HIP-3 symbols in allMids (once on first data)
+    if (!window.__hip3Logged) {
+      const hip3Symbols = Object.keys(data).filter(s => s.includes(':'))
+      if (hip3Symbols.length > 0) {
+        console.log('✓ HIP-3 symbols in WebSocket allMids:', hip3Symbols)
+        window.__hip3Logged = true
+      }
+    }
+
     // Debounce state update to max 2 renders/sec
     if (!debounceTimer.current) {
       debounceTimer.current = setTimeout(() => {

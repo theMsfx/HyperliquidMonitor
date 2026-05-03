@@ -1,0 +1,17 @@
+{
+  "password": null,
+  "symbols": [
+    { "id": "BTC", "label": "BTC" },
+    { "id": "xyz:SP500", "label": "SP500" },
+    { "id": "cash:WTI", "label": "WTI" },
+    { "id": "xyz:GOLD", "label": "GOLD" },
+    { "id": "xyz:XYZ100", "label": "XYZ100" },
+    { "id": "xyz:BRENTOIL", "label": "BRENTOIL" },
+    { "id": "ETH", "label": "ETH" },
+    { "id": "xyz:SILVER", "label": "SILVER" }
+  ],
+  "chartCount": 6,
+  "timeframes": ["1m", "5m", "15m", "1h", "4h", "1D"],
+  "defaultTimeframe": "15m",
+  "version": "1.0.0"
+}

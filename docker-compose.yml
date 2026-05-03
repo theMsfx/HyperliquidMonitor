@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  hyperliquid-monitor:
+    build: .
+    container_name: hyperliquid-monitor
+    ports:
+      - "80:80"
+    volumes:
+      # Mount config.json so it can be edited without rebuilding
+      - ./src/config.json:/usr/share/nginx/html/config.json
+    restart: always
+    environment:
+      TZ: UTC
+    # Optional: Resource limits
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: '0.5'
+    #       memory: 256M

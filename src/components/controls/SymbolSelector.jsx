@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMarket } from '../../context/MarketContext'
+import { HIP3_SYMBOLS } from '../../constants/defaultSymbols'
 
 const styles = {
   wrapper: {
@@ -71,13 +72,24 @@ const styles = {
     color: '#5a5a6e',
     fontSize: '11px',
   },
+  sectionHeader: {
+    padding: '5px 10px 3px',
+    fontSize: '10px',
+    fontWeight: 700,
+    color: '#5a5a6e',
+    letterSpacing: '0.06em',
+    textTransform: 'uppercase',
+  },
+  sectionDivider: {
+    height: '1px',
+    background: '#2e2e38',
+    margin: '2px 0',
+  },
 }
 
-/** Returns just the coin portion of a name like "cash:WTI" → "WTI", "BTC" → "BTC" */
+/** Returns full symbol ID: "xyz:SP500", "cash:WTI", "BTC" */
 function displayName(name) {
-  if (!name) return ''
-  const parts = name.split(':')
-  return parts[parts.length - 1]
+  return name || ''
 }
 
 export default function SymbolSelector({ value, onChange }) {
@@ -88,9 +100,19 @@ export default function SymbolSelector({ value, onChange }) {
   const wrapperRef = useRef(null)
   const searchRef = useRef(null)
 
-  const filtered = coinList
-    .filter(c => c.name.toLowerCase().includes(search.toLowerCase()))
-    .slice(0, 80) // cap render count
+  const q = search.toLowerCase()
+
+  const filteredHip3 = HIP3_SYMBOLS.filter(
+    s => s.label.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
+  )
+
+  // Native perps — exclude any that duplicate a HIP-3 id (shouldn't happen, but safe)
+  const hip3Ids = new Set(HIP3_SYMBOLS.map(s => s.id))
+  const filteredNative = coinList
+    .filter(c => !hip3Ids.has(c.name) && c.name.toLowerCase().includes(q))
+    .slice(0, 80)
+
+  const noResults = filteredHip3.length === 0 && filteredNative.length === 0
 
   // Close on outside click
   useEffect(() => {
@@ -109,15 +131,45 @@ export default function SymbolSelector({ value, onChange }) {
     if (open) searchRef.current?.focus()
   }, [open])
 
-  function select(name) {
-    onChange(name)
+  function select(id) {
+    onChange(id)
     setOpen(false)
     setSearch('')
   }
 
+  function renderItem(id, label, sub) {
+    const isActive = id === value
+    const isHov = hovered === id
+    return (
+      <div
+        key={id}
+        style={{
+          ...styles.item,
+          ...(isActive ? styles.itemActive : {}),
+          ...(isHov && !isActive ? styles.itemHover : {}),
+        }}
+        onClick={() => select(id)}
+        onMouseEnter={() => setHovered(id)}
+        onMouseLeave={() => setHovered(null)}
+      >
+        <span style={styles.coinName}>{label}</span>
+        {sub && <span style={styles.coinSub}>{sub}</span>}
+      </div>
+    )
+  }
+
+  const isHip3 = value?.includes(':')
+  const tooltip = isHip3
+    ? `${value} (Macro/Commodity - limited market data)`
+    : value
+
   return (
     <div ref={wrapperRef} style={styles.wrapper}>
-      <button style={styles.trigger} onClick={() => setOpen(o => !o)}>
+      <button
+        style={styles.trigger}
+        onClick={() => setOpen(o => !o)}
+        title={tooltip}
+      >
         {displayName(value)}
         <span style={{ color: '#5a5a6e', fontSize: '10px' }}>▼</span>
       </button>
@@ -132,31 +184,30 @@ export default function SymbolSelector({ value, onChange }) {
             onChange={e => setSearch(e.target.value)}
           />
           <div style={styles.list}>
-            {filtered.length === 0 && (
+            {noResults && (
               <div style={{ ...styles.item, color: '#5a5a6e' }}>No results</div>
             )}
-            {filtered.map(coin => {
-              const isActive = coin.name === value
-              const isHov = hovered === coin.name
-              return (
-                <div
-                  key={coin.name}
-                  style={{
-                    ...styles.item,
-                    ...(isActive ? styles.itemActive : {}),
-                    ...(isHov && !isActive ? styles.itemHover : {}),
-                  }}
-                  onClick={() => select(coin.name)}
-                  onMouseEnter={() => setHovered(coin.name)}
-                  onMouseLeave={() => setHovered(null)}
-                >
-                  <span style={styles.coinName}>{displayName(coin.name)}</span>
-                  {coin.name.includes(':') && (
-                    <span style={styles.coinSub}>{coin.name.split(':')[0]}</span>
-                  )}
-                </div>
-              )
-            })}
+
+            {/* ── HIP-3 macro/commodity section ── */}
+            {filteredHip3.length > 0 && (
+              <>
+                <div style={styles.sectionHeader}>Macro / Commodity</div>
+                {filteredHip3.map(s => renderItem(s.id, s.label, s.group))}
+                {filteredNative.length > 0 && <div style={styles.sectionDivider} />}
+              </>
+            )}
+
+            {/* ── Native perps section ── */}
+            {filteredNative.length > 0 && (
+              <>
+                {filteredHip3.length > 0 && (
+                  <div style={styles.sectionHeader}>All Perps</div>
+                )}
+                {filteredNative.map(coin =>
+                  renderItem(coin.name, displayName(coin.name), null)
+                )}
+              </>
+            )}
           </div>
         </div>
       )}

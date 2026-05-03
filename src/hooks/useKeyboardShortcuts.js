@@ -5,10 +5,10 @@ import { INTERVALS } from '../constants/intervals'
  * Global keyboard shortcuts for the dashboard.
  *
  * Keys:
- *   1 / 2 / 3 / 4  — focus chart panel at that index (or unfocus if already focused)
- *   Escape          — unfocus all panels
- *   ArrowLeft       — previous timeframe on focused panel
- *   ArrowRight      — next timeframe on focused panel
+ *   1 / 2 / 3 / 4 / 5 / 6 / 7 / 8  — focus chart panel at that index (or unfocus if already focused)
+ *   Escape                           — unfocus all panels
+ *   ArrowLeft                        — previous timeframe on focused panel
+ *   ArrowRight                       — next timeframe on focused panel
  *
  * @param {number|null} focusedPanel       — currently focused panel index
  * @param {Function}    setFocusedPanel    — setter for focusedPanel
@@ -31,9 +31,15 @@ export function useKeyboardShortcuts({
         case '1':
         case '2':
         case '3':
-        case '4': {
+        case '4':
+        case '5':
+        case '6':
+        case '7':
+        case '8': {
           const idx = parseInt(e.key, 10) - 1
-          setFocusedPanel(prev => prev === idx ? null : idx)
+          if (idx < panels.length) {
+            setFocusedPanel(prev => prev === idx ? null : idx)
+          }
           break
         }
         case 'Escape': {

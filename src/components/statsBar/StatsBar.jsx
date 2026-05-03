@@ -71,9 +71,8 @@ const styles = {
 }
 
 function displayName(id) {
-  if (!id) return ''
-  const parts = id.split(':')
-  return parts[parts.length - 1]
+  // Show full symbol ID: "xyz:SP500", "cash:WTI", "BTC"
+  return id || ''
 }
 
 function StatCard({ symbol }) {
@@ -86,8 +85,13 @@ function StatCard({ symbol }) {
   const change24h = prevDay && price ? ((price - prevDay) / prevDay) * 100 : null
   const isUp = change24h != null && change24h >= 0
 
+  // HIP-3 symbols have no market data — dim the card
+  const isHip3 = symbol?.includes(':')
+  const hasMarketData = mkt != null
+  const isDimmed = isHip3 && !hasMarketData
+
   return (
-    <div style={styles.card}>
+    <div style={{ ...styles.card, opacity: isDimmed ? 0.65 : 1 }}>
       <div style={styles.cardTop}>
         <span style={styles.symbol}>{displayName(symbol)}</span>
         {change24h != null && (

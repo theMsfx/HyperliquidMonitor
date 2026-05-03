@@ -102,10 +102,6 @@ const styles = {
   errorSub:   { color: '#5a5a6e', fontSize: '11px' },
 }
 
-function displayLabel(id) {
-  return id?.split(':').pop() ?? ''
-}
-
 export default function ChartPanel({
   symbol,
   interval,

@@ -1,0 +1,21 @@
+[Unit]
+Description=HyperliquidMonitor - Web Dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/hyperliquid-monitor
+ExecStart=/usr/local/bin/pm2 start ecosystem.config.js --no-daemon
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Security
+PrivateTmp=true
+NoNewPrivileges=true
+ReadOnlyPaths=/etc
+
+[Install]
+WantedBy=multi-user.target

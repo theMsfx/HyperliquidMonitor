@@ -1,13 +1,17 @@
 import { useState, useEffect, useMemo } from 'react'
 import { MarketProvider, useMarket } from './context/MarketContext'
 import { PriceProvider } from './context/PriceContext'
+import { ConfigProvider } from './context/ConfigContext'
+import { useConfig } from './context/ConfigContext'
 import ChartGrid from './components/chartGrid/ChartGrid'
 import StatsBar from './components/statsBar/StatsBar'
 import RightPanel from './components/rightPanel/RightPanel'
 import ChartCountSelector from './components/layout/ChartCountSelector'
 import GlobalTimeframeSelector from './components/layout/GlobalTimeframeSelector'
+import PasswordPrompt from './components/auth/PasswordPrompt'
+import HelpModal from './components/layout/HelpModal'
 import wsManager from './api/websocket'
-import { ALL_DEFAULT_SYMBOLS, FALLBACK_SYMBOL, DEFAULT_CHART_COUNT } from './constants/defaultSymbols'
+import { FALLBACK_SYMBOL, DEFAULT_CHART_COUNT } from './constants/defaultSymbols'
 import { DEFAULT_INTERVAL } from './constants/intervals'
 import { useLocalStorage } from './hooks/useLocalStorage'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
@@ -156,21 +160,21 @@ function ToggleButton({ label, icon, active, onClick, title }) {
 
 /* ── Panel helpers ──────────────────────────────────────────────────── */
 
-function buildDefaultPanels(count) {
+function buildDefaultPanels(count, configSymbols) {
   return Array.from({ length: count }, (_, i) => ({
-    symbol:   ALL_DEFAULT_SYMBOLS[i]?.id ?? FALLBACK_SYMBOL.id,
+    symbol:   configSymbols?.[i]?.id ?? FALLBACK_SYMBOL.id,
     interval: DEFAULT_INTERVAL,
   }))
 }
 
-function resizePanels(currentPanels, newCount) {
+function resizePanels(currentPanels, newCount, configSymbols) {
   if (newCount <= currentPanels.length) {
     return currentPanels.slice(0, newCount)
   }
   const extra = Array.from(
     { length: newCount - currentPanels.length },
     (_, i) => ({
-      symbol:   ALL_DEFAULT_SYMBOLS[currentPanels.length + i]?.id ?? FALLBACK_SYMBOL.id,
+      symbol:   configSymbols?.[currentPanels.length + i]?.id ?? FALLBACK_SYMBOL.id,
       interval: DEFAULT_INTERVAL,
     })
   )
@@ -188,17 +192,18 @@ function sanitizePanel(p, fallback) {
 
 function Dashboard({ showStats, showSidebar }) {
   const { coinList } = useMarket()
+  const { config } = useConfig()
 
   /* Persisted state */
   const [chartCount,   setChartCount]   = useLocalStorage('hl-monitor-count',   DEFAULT_CHART_COUNT)
-  const [rawPanels,    setRawPanels]    = useLocalStorage('hl-monitor-panels',   buildDefaultPanels(DEFAULT_CHART_COUNT))
+  const [rawPanels,    setRawPanels]    = useLocalStorage('hl-monitor-panels',   buildDefaultPanels(DEFAULT_CHART_COUNT, config.symbols))
 
   /* Derive panels: sanitize + resize to current chartCount */
   const panels = useMemo(() => {
     const sanitized = (Array.isArray(rawPanels) ? rawPanels : [])
       .map(p => sanitizePanel(p, FALLBACK_SYMBOL))
-    return resizePanels(sanitized, chartCount)
-  }, [rawPanels, chartCount])
+    return resizePanels(sanitized, chartCount, config.symbols)
+  }, [rawPanels, chartCount, config.symbols])
 
   /* Focused panel for keyboard nav */
   const [focusedPanel, setFocusedPanel] = useState(null)
@@ -211,7 +216,11 @@ function Dashboard({ showStats, showSidebar }) {
       const arr = Array.isArray(prev) ? prev : []
       return arr.map(p => ({
         ...sanitizePanel(p, FALLBACK_SYMBOL),
-        symbol: known.has(p?.symbol) ? p.symbol : FALLBACK_SYMBOL.id,
+        symbol: known.has(p?.symbol)
+            ? p.symbol                         // native perp — confirmed in meta
+            : p?.symbol?.includes(':')
+              ? p.symbol                       // HIP-3 perp — trust as-is
+              : FALLBACK_SYMBOL.id,            // unknown native ticker — replace
       }))
     })
   }, [coinList]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -219,7 +228,7 @@ function Dashboard({ showStats, showSidebar }) {
   /* Change a single panel */
   function handlePanelChange(idx, changes) {
     setRawPanels(prev => {
-      const arr = Array.isArray(prev) ? [...prev] : buildDefaultPanels(chartCount)
+      const arr = Array.isArray(prev) ? [...prev] : buildDefaultPanels(chartCount, config.symbols)
       arr[idx] = { ...(arr[idx] ?? {}), ...changes }
       return arr
     })
@@ -230,7 +239,7 @@ function Dashboard({ showStats, showSidebar }) {
     setChartCount(newCount)
     setRawPanels(prev => {
       const arr = Array.isArray(prev) ? prev : []
-      return resizePanels(arr, newCount)
+      return resizePanels(arr, newCount, config.symbols)
     })
     if (focusedPanel !== null && focusedPanel >= newCount) setFocusedPanel(null)
   }
@@ -305,10 +314,15 @@ function DashboardHeaderControls({ chartCount, onCountChange, globalInterval, on
 
 /* ── Root App ───────────────────────────────────────────────────────── */
 
-export default function App() {
+function AppContent() {
+  const { resetLayout } = useConfig()
+
   /* UI visibility toggles — persisted */
   const [showStats,   setShowStats]   = useLocalStorage('hl-monitor-stats',   true)
   const [showSidebar, setShowSidebar] = useLocalStorage('hl-monitor-sidebar', true)
+
+  /* Help modal state */
+  const [showHelp, setShowHelp] = useState(false)
 
   /* Dashboard controls received via event bridge */
   const [dashControls, setDashControls] = useState(null)
@@ -319,13 +333,28 @@ export default function App() {
     return () => window.removeEventListener(CONTROL_EVENT, handler)
   }, [])
 
-  return (
-    <MarketProvider>
-      <PriceProvider>
-        <div style={S.app}>
+  // Help modal keyboard shortcut
+  useEffect(() => {
+    function handler(e) {
+      if (e.key === '?' && document.activeElement?.tagName !== 'INPUT') {
+        setShowHelp(v => !v)
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
 
-          {/* ── Header ─────────────────────────────────────────────── */}
-          <header style={S.header}>
+  return (
+    <div style={S.app}>
+
+      {/* ── Password Prompt (if configured) ─────────────────────── */}
+      <PasswordPrompt />
+
+      {/* ── Help Modal ─────────────────────────────────────────── */}
+      <HelpModal open={showHelp} onClose={() => setShowHelp(false)} />
+
+      {/* ── Header ─────────────────────────────────────────────── */}
+      <header style={S.header}>
 
             {/* Logo */}
             <div style={S.logo}>
@@ -382,15 +411,53 @@ export default function App() {
 
             {/* WS status */}
             <WsStatus />
+
+            <div style={S.divider} />
+
+            {/* Reset Layout button */}
+            <button
+              onClick={resetLayout}
+              style={{
+                ...S.toggleBtn,
+                padding: '3px 9px',
+              }}
+              title="Clear layout and reset to defaults"
+            >
+              ⟲ Reset
+            </button>
+
+            <div style={S.divider} />
+
+            {/* Help button */}
+            <button
+              onClick={() => setShowHelp(!showHelp)}
+              style={{
+                ...S.toggleBtn,
+                padding: '3px 9px',
+              }}
+              title="Show keyboard shortcuts (press ? anytime)"
+            >
+              ?
+            </button>
           </header>
 
-          {/* ── Body ───────────────────────────────────────────────── */}
-          <div style={S.body}>
-            <Dashboard showStats={showStats} showSidebar={showSidebar} />
-          </div>
+      {/* ── Body ───────────────────────────────────────────────── */}
+      <div style={S.body}>
+        <Dashboard showStats={showStats} showSidebar={showSidebar} />
+      </div>
 
-        </div>
-      </PriceProvider>
-    </MarketProvider>
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <ConfigProvider>
+      <MarketProvider>
+        <PriceProvider>
+          <AppContent />
+        </PriceProvider>
+      </MarketProvider>
+    </ConfigProvider>
   )
 }
