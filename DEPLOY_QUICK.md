@@ -47,6 +47,13 @@ sudo docker-compose up -d
 # http://your-server:8051
 ```
 
+## node server (optional)
+
+```bash
+npm install && npm start                 # http://localhost:8051
+BASIC_AUTH=user:pass npm start           # real auth (config.json password is only a UI lock)
+```
+
 ## ssl (docker)
 
 bind container to localhost, put host nginx + certbot in front. see DEPLOY.md "ssl on docker deployment" for full config.
@@ -72,5 +79,10 @@ sudo systemctl restart nginx
 nano src/config.json
 docker-compose restart
 ```
+
+**tips**
+- edits to `config.json` need no rebuild, just reload the browser
+- `index.html` must stay no-cache (see nginx config in DEPLOY.md), or clients keep the old version
+- password in `config.json` is a UI lock only. use nginx `auth_basic` or `BASIC_AUTH` for real protection
 
 **full guide:** see DEPLOY.md

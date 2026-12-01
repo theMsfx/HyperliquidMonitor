@@ -27,6 +27,7 @@ outputs `dist/` folder. deploy to linux server or use docker.
 
 ### notes
 
+- requires node.js 18+ and npm (build only)
 - wsl2 (windows subsystem for linux) recommended for better performance
 - can't run as persistent service on windows 11 without wsl2/docker
 - dev server hot-reloads on file changes
@@ -432,6 +433,23 @@ curl -i http://localhost:8051/config.json
 - check browser console (F12) for errors
 - verify hyperliquid api reachable: ping api.hyperliquid.xyz
 - check websocket: look for `wss://api.hyperliquid.xyz/ws` in network tab
+
+---
+
+## node server (optional)
+
+serve `dist/` with the bundled express server instead of nginx/docker:
+
+```bash
+npm install
+npm start                          # builds, then serves on :8051
+BASIC_AUTH=user:pass npm start     # optional real access control
+```
+
+- `config.json` is read from `src/config.json` on every request, so edits need no rebuild
+- `index.html` and `config.json` are never cached, only hashed `/assets/*`
+- for a persistent service use pm2 (`ecosystem.config.cjs`) or the systemd unit `HyperliquidMonitor.service`
+- `config.json` `password` is a UI lock only. use `BASIC_AUTH` or nginx `auth_basic` for real protection
 
 ---
 

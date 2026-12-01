@@ -6,6 +6,8 @@
 
 A fast, self-hosted, real-time trading dashboard for [Hyperliquid](https://hyperliquid.xyz) perpetuals. Watch 4–8 independent candlestick charts at once, with live prices over a single shared WebSocket, in an AMOLED-black theme. It runs on anything from a desktop to a Raspberry Pi 3B+.
 
+![HyperliquidMonitor: 8 charts with market overview sidebar](docs/screenshot.png)
+
 No backend and no API keys. The browser talks straight to Hyperliquid's public API, and the production build is just static files.
 
 ## Features
