@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [1.2.1] - 2026-12-01
+
+### Added
+- README screenshot.
+- Deploy guides: node server section (`npm start`, `BASIC_AUTH`), caching and password tips.
+
+### Fixed
+- Renamed `ecosystem.config.js` to `.cjs` so pm2 can load it (package is `"type": "module"`).
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

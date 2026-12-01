@@ -1,7 +1,7 @@
 # HyperliquidMonitor
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.2.0-blue)
+![Version](https://img.shields.io/badge/version-1.2.1-blue)
 ![React](https://img.shields.io/badge/React-18-61dafb)
 
 A fast, self-hosted, real-time trading dashboard for [Hyperliquid](https://hyperliquid.xyz) perpetuals. Watch 4–8 independent candlestick charts at once, with live prices over a single shared WebSocket, in an AMOLED-black theme. It runs on anything from a desktop to a Raspberry Pi 3B+.
