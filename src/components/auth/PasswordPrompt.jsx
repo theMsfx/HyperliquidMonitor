@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react'
 import { useConfig } from '../../context/ConfigContext'
 
 export default function PasswordPrompt() {
-  const { loading, authenticate } = useConfig()
+  const { loading, configError, authenticate } = useConfig()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const inputRef = useRef(null)
@@ -60,14 +60,34 @@ export default function PasswordPrompt() {
         </h2>
         <p
           style={{
-            color: '#5a5a6e',
+            color: configError ? '#d9534f' : '#5a5a6e',
             fontSize: '12px',
             marginBottom: '20px',
           }}
         >
-          Password protected
+          {configError ? `Config failed to load: ${configError}` : 'Password protected'}
         </p>
 
+        {configError ? (
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              display: 'block',
+              width: '100%',
+              padding: '10px',
+              background: '#26a69a',
+              border: 'none',
+              borderRadius: '4px',
+              color: '#1c1c21',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Retry
+          </button>
+        ) : (
         <form onSubmit={handleSubmit}>
           <input
             ref={inputRef}
@@ -122,6 +142,7 @@ export default function PasswordPrompt() {
             Unlock
           </button>
         </form>
+        )}
       </div>
     </div>
   )

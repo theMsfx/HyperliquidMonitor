@@ -1,7 +1,26 @@
 {
   "name": "hyperliquid-monitor",
+  "version": "1.2.0",
+  "description": "Real-time multi-chart dashboard for Hyperliquid perpetuals",
   "private": true,
-  "version": "1.0.0",
+  "license": "MIT",
+  "author": "theMsfx",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/theMsfx/HyperliquidMonitor.git"
+  },
+  "homepage": "https://github.com/theMsfx/HyperliquidMonitor#readme",
+  "bugs": {
+    "url": "https://github.com/theMsfx/HyperliquidMonitor/issues"
+  },
+  "keywords": [
+    "hyperliquid",
+    "trading",
+    "dashboard",
+    "crypto",
+    "charts",
+    "websocket"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite",

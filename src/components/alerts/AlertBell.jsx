@@ -140,6 +140,7 @@ export default function AlertBell({ symbol }) {
   const [open,      setOpen]      = useState(false)
   const [priceVal,  setPriceVal]  = useState('')
   const [direction, setDirection] = useState('above')
+  const [addError, setAddError] = useState('')
   const wrapRef = useRef(null)
 
   // Close on outside click
@@ -152,9 +153,12 @@ export default function AlertBell({ symbol }) {
   }, [])
 
   function handleAdd() {
-    const p = parseFloat(priceVal)
-    if (!p || p <= 0) return
-    addAlert(symbol, p, direction)
+    const res = addAlert(symbol, priceVal, direction)
+    if (!res.ok) {
+      setAddError(res.reason)
+      return
+    }
+    setAddError('')
     setPriceVal('')
   }
 
@@ -198,10 +202,13 @@ export default function AlertBell({ symbol }) {
                 type="number"
                 placeholder="Price level…"
                 value={priceVal}
-                onChange={e => setPriceVal(e.target.value)}
+                onChange={e => { setPriceVal(e.target.value); setAddError('') }}
                 onKeyDown={e => e.key === 'Enter' && handleAdd()}
               />
             </div>
+            {addError && (
+              <div style={{ color: '#d9534f', fontSize: '11px' }}>{addError}</div>
+            )}
             <button style={sty.addBtn} onClick={handleAdd}>Add Alert</button>
           </div>
 

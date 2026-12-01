@@ -1,4 +1,19 @@
 node_modules/
 dist/
+logs/
 .DS_Store
 *.local
+.env
+.env.*
+
+# local agent/tooling files — never publish
+.claude/
+
+# private planning/agent docs (case-insensitive patterns)
+[Aa][Gg][Ee][Nn][Tt].md
+[Cc][Ll][Aa][Uu][Dd][Ee].md
+[Ss][Pp][Ee][Cc].md
+[Pp][Ll][Aa][Nn].md
+[Pp][Rr][Dd].md
+[Ll][Ee][Aa][Rr][Nn][Ii][Nn][Gg].md
+[Tt][Oo][Dd][Oo].md

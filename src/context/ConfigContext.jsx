@@ -36,27 +36,37 @@ const DEFAULT_CONFIG = {
 export function ConfigProvider({ children }) {
   const [cfg, setCfg] = useState(DEFAULT_CONFIG)
   const [isAuthed, setIsAuthed] = useState(true)
+  // `loading` = locked screen visible (config pending, password required, or config error)
   const [loading, setLoading] = useState(true)
+  const [configError, setConfigError] = useState(null)
 
   useEffect(() => {
-    // Load config.json at startup
-    fetch('/src/config.json')
-      .then(r => r.json())
-      .then(data => {
-        setCfg(data)
-        setIsAuthed(!data.password)
-        setLoading(!!data.password)
+    // Served by Vite (dev plugin), express, and nginx at the same path.
+    fetch('/config.json', { cache: 'no-store' })
+      .then(async r => {
+        // No config file deployed → run with defaults, no password.
+        if (r.status === 404) return null
+        if (!r.ok) throw new Error(`config.json: HTTP ${r.status}`)
+        return r.json() // throws on HTML fallback / invalid JSON
       })
-      .catch(() => {
-        // Fallback to default config
-        setCfg(DEFAULT_CONFIG)
-        setIsAuthed(true)
-        setLoading(false)
+      .then(data => {
+        const next = data ?? DEFAULT_CONFIG
+        setCfg(next)
+        setIsAuthed(!next.password)
+        setLoading(!!next.password)
+      })
+      .catch(err => {
+        // Fail closed: config may hold a password, so do not grant access.
+        console.error('[ConfigContext] config load failed:', err)
+        setConfigError(err.message)
+        setIsAuthed(false)
+        setLoading(true)
       })
   }, [])
 
+  // UI lock only: config.json is public, so this is not real access control.
+  // Use BASIC_AUTH (server.js) or nginx auth_basic for enforcement.
   const authenticate = (password) => {
-    // Simple check — in production, hash and compare
     if (password === cfg.password) {
       setIsAuthed(true)
       setLoading(false)
@@ -76,6 +86,7 @@ export function ConfigProvider({ children }) {
     config: cfg,
     isAuthed,
     loading,
+    configError,
     authenticate,
     resetLayout,
   }

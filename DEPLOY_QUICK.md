@@ -47,6 +47,16 @@ sudo docker-compose up -d
 # http://your-server:8051
 ```
 
+## ssl (docker)
+
+bind container to localhost, put host nginx + certbot in front. see DEPLOY.md "ssl on docker deployment" for full config.
+
+```bash
+# docker-compose.yml: ports: "127.0.0.1:8051:8051"
+sudo apt-get install -y nginx certbot python3-certbot-nginx
+sudo certbot --nginx -d your-domain.com
+```
+
 ## common commands
 
 ```bash

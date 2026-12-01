@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useLocalStorage } from './useLocalStorage'
 
+// Notification API is missing on some browsers (e.g. iOS Safari)
+const notifSupported = () => typeof Notification !== 'undefined'
+
+function notify(title, body) {
+  if (!notifSupported()) return
+  try {
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body })
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then(perm => {
+        if (perm === 'granted') new Notification(title, { body })
+      })
+    }
+  } catch { /* some mobile browsers throw on construct */ }
+}
+
 let _nextId = Date.now()
 function nextId() { return String(++_nextId) }
 
@@ -43,32 +59,43 @@ export function usePriceAlerts(getPrice, version) {
       const title = `Price Alert — ${alert.symbol.split(':').pop()}`
       const body  = `${alert.symbol.split(':').pop()} is ${alert.direction} ${alert.price.toLocaleString()} (now: ${price.toLocaleString()})`
 
-      if (Notification.permission === 'granted') {
-        new Notification(title, { body, icon: '' })
-      } else if (Notification.permission !== 'denied') {
-        Notification.requestPermission().then(perm => {
-          if (perm === 'granted') new Notification(title, { body })
-        })
-      }
+      notify(title, body)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version])   // run every time prices tick
 
+  /** Returns { ok: true } or { ok: false, reason } */
   const addAlert = useCallback((symbol, price, direction) => {
+    const level = Number(price)
+    if (!Number.isFinite(level) || level <= 0) {
+      return { ok: false, reason: 'Enter a valid price' }
+    }
+    if (direction !== 'above' && direction !== 'below') {
+      return { ok: false, reason: 'Invalid direction' }
+    }
+    // Reject alerts already satisfied by the current price (would fire instantly)
+    const current = parseFloat(getPrice(symbol))
+    if (Number.isFinite(current) &&
+        ((direction === 'above' && current >= level) ||
+         (direction === 'below' && current <= level))) {
+      return { ok: false, reason: `Price already ${direction} ${level}` }
+    }
+
     const alert = {
       id:        nextId(),
       symbol,
-      price:     parseFloat(price),
+      price:     level,
       direction,
       triggered: false,
       createdAt: Date.now(),
     }
     setAlerts(prev => [...prev, alert])
     // Request permission proactively
-    if (Notification.permission === 'default') {
+    if (notifSupported() && Notification.permission === 'default') {
       Notification.requestPermission()
     }
-  }, [setAlerts])
+    return { ok: true }
+  }, [setAlerts, getPrice])
 
   const removeAlert = useCallback((id) => {
     setAlerts(prev => prev.filter(a => a.id !== id))

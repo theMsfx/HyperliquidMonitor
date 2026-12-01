@@ -120,24 +120,35 @@ server {
     root /var/www/HyperliquidMonitor;
     index index.html;
 
-    # spa routing
+    # optional real auth (config.json password is only a UI lock):
+    # auth_basic "HyperliquidMonitor";
+    # auth_basic_user_file /etc/nginx/.htpasswd;   # sudo htpasswd -c /etc/nginx/.htpasswd user
+
+    # spa routing — index.html always revalidated
     location / {
+        add_header Cache-Control "no-cache";
         try_files $uri /index.html;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
     }
 
     # config.json always fresh
     location = /config.json {
-        add_header Content-Type application/json;
+        default_type application/json;
         add_header Cache-Control "no-cache, no-store, must-revalidate";
+        try_files /config.json =404;
     }
 
-    # cache assets 1 year
+    # hashed build assets — cache 1 year
     location ~* \.(js|css|png|jpg|svg|woff|woff2)$ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
+        add_header Cache-Control "public, max-age=31536000, immutable";
     }
 }
 ```
+
+> **password note:** `config.json` is served publicly, so the `password` field is a UI lock only (anyone can `curl /config.json`). for real protection use nginx `auth_basic` (above), or `BASIC_AUTH=user:pass` when running `server.js`.
 
 ### 5. enable & start
 
@@ -240,7 +251,99 @@ docker-compose logs -f              # follow logs
 
 ---
 
-## firewall & https
+## ssl on docker deployment
+
+docker's internal nginx (nginx.conf) has no cert support built in. terminate tls with a **host nginx reverse proxy** in front of the container instead.
+
+### 1. bind docker to localhost only
+
+edit `docker-compose.yml` — don't expose 8051 publicly, only to the host:
+
+```yaml
+ports:
+  - "127.0.0.1:8051:8051"
+```
+
+```bash
+docker-compose up -d
+```
+
+### 2. install nginx + certbot on host
+
+```bash
+sudo apt-get update
+sudo apt-get install -y nginx certbot python3-certbot-nginx
+```
+
+### 3. reverse proxy config
+
+`/etc/nginx/sites-available/HyperliquidMonitor`:
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:8051;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /config.json {
+        proxy_pass http://127.0.0.1:8051;
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+    }
+}
+```
+
+```bash
+sudo ln -s /etc/nginx/sites-available/HyperliquidMonitor /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl restart nginx
+```
+
+### 4. firewall
+
+open before requesting the cert — certbot's http-01 challenge needs port 80 reachable:
+
+```bash
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+```
+
+### 5. get cert & enable https
+
+```bash
+sudo certbot --nginx -d your-domain.com
+```
+
+certbot rewrites the config to add `listen 443 ssl`, cert paths, and an http→https redirect. no manual edit needed.
+
+### 6. auto-renew
+
+```bash
+sudo systemctl enable certbot.timer
+sudo systemctl start certbot.timer
+```
+
+app now runs at `https://your-domain.com` — docker container stays on `127.0.0.1:8051`, unreachable directly from outside.
+
+### update app
+
+```bash
+git pull origin main
+docker-compose up -d --build
+# no nginx reload needed — proxy config untouched
+```
+
+---
+
+## firewall & https (nginx-only deployment, no docker)
 
 ### open port 8051
 
@@ -313,7 +416,17 @@ docker-compose up -d --build  # rebuild
 ```bash
 curl -i http://localhost:8051/config.json
 # check 200 response and Content-Type: application/json
+# 404 → app runs with defaults (no password)
+# html or other error → app shows locked "Config failed to load" screen
 ```
+
+**password prompt not showing / "Config failed to load"?**
+- app fetches `/config.json` (not `/src/config.json`). make sure nginx/express serves it at that path
+- `curl http://localhost:8051/config.json | jq .` must be valid json, not html
+
+**old version still showing after deploy?**
+- `index.html` must be `no-cache` (see nginx block). check: `curl -I http://localhost:8051/ | grep -i cache-control`
+- hard reload once (ctrl+shift+r) if browser cached old `index.html`
 
 **app loads but charts blank?**
 - check browser console (F12) for errors

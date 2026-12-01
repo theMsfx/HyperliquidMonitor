@@ -14,8 +14,8 @@ const RECONNECT_MAX_MS = 30_000
 class HyperliquidWebSocket {
   constructor() {
     this._socket = null
-    this._subscribers = new Map()   // key → Set<callback>
-    this._refCounts = new Map()     // key → number
+    // key → { sub, callbacks: Map<callback, count>, total }
+    this._subscribers = new Map()
     this._pingTimer = null
     this._reconnectTimer = null
     this._reconnectDelay = RECONNECT_BASE_MS
@@ -49,8 +49,7 @@ class HyperliquidWebSocket {
       this._reconnectDelay = RECONNECT_BASE_MS
       this._setStatus('connected')
       // Re-subscribe all active subscriptions
-      this._subscribers.forEach((_, key) => {
-        const sub = JSON.parse(key)
+      this._subscribers.forEach(({ sub }) => {
         this._send({ method: 'subscribe', subscription: sub })
       })
       this._startPing()
@@ -80,16 +79,15 @@ class HyperliquidWebSocket {
     const { channel, data } = msg
     if (!channel) return
 
-    this._subscribers.forEach((callbacks, key) => {
-      const sub = JSON.parse(key)
+    this._subscribers.forEach(({ sub, callbacks }) => {
       if (sub.type === channel) {
         // For typed channels like candle, match coin+interval
         if (channel === 'candle') {
           if (data?.s === sub.coin && data?.i === sub.interval) {
-            callbacks.forEach(cb => cb(data))
+            callbacks.forEach((_, cb) => cb(data))
           }
         } else {
-          callbacks.forEach(cb => cb(data))
+          callbacks.forEach((_, cb) => cb(data))
         }
       }
     })
@@ -130,17 +128,17 @@ class HyperliquidWebSocket {
   subscribe(sub, callback) {
     const key = this._subKey(sub)
 
-    if (!this._subscribers.has(key)) {
-      this._subscribers.set(key, new Set())
-      this._refCounts.set(key, 0)
+    let entry = this._subscribers.get(key)
+    if (!entry) {
+      entry = { sub, callbacks: new Map(), total: 0 }
+      this._subscribers.set(key, entry)
     }
 
-    this._subscribers.get(key).add(callback)
-    const newCount = (this._refCounts.get(key) || 0) + 1
-    this._refCounts.set(key, newCount)
+    entry.callbacks.set(callback, (entry.callbacks.get(callback) || 0) + 1)
+    entry.total += 1
 
     // Send subscribe frame only for the first subscriber
-    if (newCount === 1) {
+    if (entry.total === 1) {
       this._send({ method: 'subscribe', subscription: sub })
     }
 
@@ -149,16 +147,17 @@ class HyperliquidWebSocket {
 
   _unsubscribe(sub, callback) {
     const key = this._subKey(sub)
-    const callbacks = this._subscribers.get(key)
-    if (!callbacks) return
+    const entry = this._subscribers.get(key)
+    if (!entry) return
 
-    callbacks.delete(callback)
-    const newCount = (this._refCounts.get(key) || 1) - 1
-    this._refCounts.set(key, newCount)
+    const count = entry.callbacks.get(callback)
+    if (!count) return   // already unsubscribed
+    if (count === 1) entry.callbacks.delete(callback)
+    else entry.callbacks.set(callback, count - 1)
+    entry.total -= 1
 
-    if (newCount === 0) {
+    if (entry.total === 0) {
       this._subscribers.delete(key)
-      this._refCounts.delete(key)
       this._send({ method: 'unsubscribe', subscription: sub })
     }
   }
